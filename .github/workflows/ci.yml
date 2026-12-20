@@ -46,6 +46,9 @@ jobs:
       - name: Formatting
         run: cargo fmt --all -- --check
 
+      - name: Validate repository schemas and lab fixtures
+        run: python3 scripts/validate-specs.py
+
       - name: Unit and workspace tests
         run: cargo test --workspace --locked --offline
 

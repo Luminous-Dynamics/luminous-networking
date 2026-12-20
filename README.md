@@ -45,12 +45,16 @@ Product classes should share security, management, configuration and evidence mo
 - crates/netqual — dependency-free Rust qualification gate for benchmark observations.
 - crates/network-contract — typed contract model and fail-closed validation of authority evidence, scope, preconditions and capabilities.
 - schemas/network-change-contract-v0.1.schema.json — initial JSON Schema proposal.
+- schemas/benchmark-run-manifest-v0.1.schema.json — provenance-bound benchmark result envelope.
+- lab/three-router-frr/ — Containerlab FRR eBGP triangle and fault-injection scripts (software lab only).
 - docs/PROGRAM_CHARTER.md — goals, scope, differentiation and work packages.
 - docs/ARCHITECTURE.md — system layers, integration boundaries and invariants.
 - docs/NETWORK_CHANGE_CONTRACT.md — proposed contract for authorized, staged mutations.
 - docs/BENCHMARK_PLAN.md — measurement methodology and proposed, not achieved, targets.
 - docs/THREAT_AND_TRUST_MODEL.md — trust boundaries, security requirements and failure behavior.
 - docs/COMPATIBILITY_MATRIX.md — target-specific capability inventory; all entries currently unqualified.
+- docs/LAB_RUNBOOK.md — lab setup, evidence and fault-injection discipline.
+- docs/COMPETITIVE_STRATEGY.md — measured differentiation and industry comparison framework.
 - docs/RESEARCH_NOTES.md — standards, open projects and source register.
 - docs/LICENSING.md — software, hardware and third-party licensing boundaries.
 - docs/REPOSITORY_SETTINGS.md — intended GitHub description, topics, feature toggles and main-branch ruleset.
@@ -88,3 +92,8 @@ The crates evaluate and validate supplied evidence. They do not generate packets
 ## Licensing
 
 The repository is licensed under AGPL-3.0-or-later unless a file or directory contains an explicit alternative license notice. See LICENSE and docs/LICENSING.md. Third-party components retain their own licenses; no upstream project is relicensed by this repository.
+
+
+## First software lab
+
+Requires Containerlab 0.80+ and Docker. See the [FRR triangle lab](lab/three-router-frr/README.md). From the repository root, run lab-up.sh, then lab-smoke.py, then lab-fault-link.sh r1 eth1, and finally lab-down.sh. It is a software-lab control-plane and route-reachability test, not a physical forwarding benchmark.

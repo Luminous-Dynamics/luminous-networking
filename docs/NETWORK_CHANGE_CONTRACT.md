@@ -56,3 +56,16 @@ The first Rust version should parse a typed contract, validate required fields a
 ## Non-goals
 
 NCC is not a new routing protocol, a universal device configuration language, a proof of hardware correctness, or an AI agent permission system.
+
+
+## Implemented lifecycle guard
+
+The network-contract crate exposes a pure transition_state guard with the following states:
+
+Draft → Validated → Authorized → Staged → Canary → RollingOut → Verifying → Committed.
+
+A bounded failed rollout may transition from Staged, Canary, RollingOut or Verifying to RollingBack, then to RolledBack after independent verification. Draft, Validated, Authorized and Staged may be aborted. Terminal states cannot be reopened.
+
+Promotion requires fresh positive evidence. Missing evidence produces a distinct error from rejected evidence. Rollback relies on the contract's previously authorized rollback plan and availability of the known-good state; it does not require a live change grant, because expiration during a failed rollout must not block a bounded pre-authorized restoration.
+
+This is a state-transition guard, not a persistent event log, signature verifier or live device executor.

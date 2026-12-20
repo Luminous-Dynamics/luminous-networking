@@ -74,3 +74,12 @@ Use RFC 2544 for controlled interconnect benchmarking, RFC 2889 for LAN switch b
 - FAIL: complete valid evidence violates one or more thresholds.
 - INCONCLUSIVE: any required evidence, calibration, provenance or measurement validity is missing.
 - NOT RUN: no execution occurred. It is not equivalent to PASS.
+
+
+## Versioned evidence envelope
+
+Use schemas/benchmark-run-manifest-v0.1.schema.json for run provenance and result state. The supplied fixture is deliberately NOT_RUN. A PASS result conditionally requires exact source revision, clean worktree, unsaturated traffic generator, valid calibration, synchronized clocks and digests for raw data, analysis and receipt.
+
+The schema does not authenticate signatures or prove that a claimed digest corresponds to trustworthy physical evidence. The verifier and test harness must do that independently.
+
+For lab setup and result-class boundaries, see LAB_RUNBOOK.md.

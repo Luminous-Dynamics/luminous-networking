@@ -80,7 +80,8 @@
       "additionalProperties": false,
       "required": [
         "sites",
-        "devices"
+        "devices",
+        "services"
       ],
       "properties": {
         "sites": {
@@ -125,7 +126,8 @@
         "payload_digest": {
           "$ref": "#/$defs/sha256"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "preconditions": {
       "type": "object",

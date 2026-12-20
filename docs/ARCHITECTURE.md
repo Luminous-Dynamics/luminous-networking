@@ -73,3 +73,10 @@ A feature is not considered supported merely because it exists in a generic API.
 5. Treat stale telemetry as stale, never as healthy.
 6. Require explicit capability negotiation and reject unsupported critical requirements.
 7. Keep the measurement harness separate from the DUT where feasible.
+
+
+## Failure and lifecycle semantics
+
+The Network Change Contract state machine is explicit: Draft → Validated → Authorized → Staged → Canary → RollingOut → Verifying → Committed. A failed active rollout may transition to RollingBack → RolledBack when a previously authorized rollback plan and known-good state remain available. Missing evidence blocks forward progress. Abort is available before rollout has begun. A terminal state cannot be reopened; a new mutation requires a new contract.
+
+The pure transition guard does not perform cryptographic verification or persist events. The caller must bind each evidence item to the current contract and persist every accepted transition in an auditable log.
