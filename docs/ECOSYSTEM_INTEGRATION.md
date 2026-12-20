@@ -69,3 +69,16 @@ A Batfish PASS remains limited to the static configuration/model questions actua
 The current FRR compiler uses an explicitly reserved loopback pool and a /32-constrained prefix list. This bounds the address space that the policy will accept/advertise, but any peer allowed to send a /32 from that pool could still claim another device's loopback. A pool is not RPKI and is not a cryptographic identity.
 
 Production qualification must bind the pool to a trusted address allocation/source-of-truth record, constrain peer import/export behavior, and test seeded route-leak and unauthorized-origin cases. Use RPKI origin validation where its data and deployment model are applicable; do not label the pool filter itself as origin authentication.
+
+
+## Route-origin assurance standards
+
+The next compiler/security iteration should use:
+- RFC 8212 for default-reject eBGP import/export policy without explicit policy.
+- RFC 9234 for negotiated BGP roles and the OTC attribute to prevent/detect relationship-based route leaks.
+- RFC 9582 for the current ROA profile.
+- RFC 8893 for RPKI origin validation on BGP export, including the effective origin AS.
+
+RPKI applies only where the address resource and origin ASN have valid RPKI authorization. Private/internal address plans need authoritative address allocation and exact per-peer route authorization instead; a prefix pool is not a ROA or proof of origin.
+
+See ROUTE_ORIGIN_AND_LEAK_ASSURANCE.md for scope and acceptance tests.

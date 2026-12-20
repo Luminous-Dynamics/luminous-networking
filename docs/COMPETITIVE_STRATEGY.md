@@ -137,3 +137,10 @@ The first FRR compiler uses a reserved loopback-pool model rather than emitting 
 The planned scale campaign measures p50/p95/p99 compile latency, output bytes, process peak RSS and devices/second at 3/10/100/1,000 routers, with optional 5,000/10,000 stress tests. A separate metamorphic campaign checks that reordering routers, links, endpoints and reserved pools cannot alter canonical output.
 
 The pool is only an allocation boundary; it does not prove route origin. A fair competitive comparison must also include peer-specific import/export policy, RPKI origin validation where applicable, and route-leak negative controls.
+
+
+## Next security frontier: origin authorization and leak prevention
+
+The loopback-pool policy bounds the acceptable prefix space but cannot authenticate the origin of a /32 within that space. The next differentiator is a typed, testable route-authorization contract that combines explicit per-peer import/export policy, BGP relationship roles and OTC where supported, and RPKI origin validation where applicable. This is a planned assurance layer, not a current compiler capability.
+
+The competitive test should be adversarial: seed unauthorized prefixes inside the legitimate pool, wrong origin ASNs, missing import/export policy, role mismatches and route leaks. The primary measure is unexpected route acceptance, followed by installed-RIB/FIB state and independent reachability—not configuration appearance.

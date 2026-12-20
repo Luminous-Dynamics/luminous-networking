@@ -85,6 +85,14 @@ require(
     "RFC 9232" in profiles["profile"]["telemetry_overhead"]["methodology"],
     "telemetry profile identifies RFC 9232 framework",
 )
+route_security = profiles["profile"]["bgp_origin_and_leak_assurance"]
+for standard in ("RFC 8212", "RFC 9234", "RFC 9582", "RFC 8893"):
+    require(standard in route_security["methodology"], f"route security profile identifies {standard}")
+require(
+    "no-accept-of-invalid-origin" in route_security["acceptance_invariants"]
+    and "no-accept-of-unauthorized-prefix" in route_security["acceptance_invariants"],
+    "route-origin profile contains negative security invariants",
+)
 scale_profile = profiles["profile"]["intent_compile_scaling"]
 require(
     scale_profile["router_counts"] == [3, 10, 100, 1000],

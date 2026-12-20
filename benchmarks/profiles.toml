@@ -114,3 +114,16 @@ equivalent_input_mutations = ["reverse-router-order", "reverse-link-order", "rev
 invalid_input_mutations = ["expired-authority", "expired-capability-evidence", "wrong-capability-digest", "duplicate-device-assessment", "out-of-scope-device", "loopback-outside-reserved-pool", "overlapping-loopback-pools"]
 report = ["canonical_digest_mismatch_count", "unexpected_accept_count", "unexpected_reject_count", "canonical_plan_bytes"]
 acceptance_invariants = ["zero-canonical-digest-mismatches", "zero-unexpected-accepts", "zero-unexpected-rejects"]
+
+
+# Route-origin and route-leak assurance. This is a future qualification
+# campaign; the current compiler pool filter is not origin authentication.
+[profile.bgp_origin_and_leak_assurance]
+class = "software_lab"
+dut_role = "ebgp-policy-boundary"
+methodology = "RFC 8212 default-reject policy; RFC 9234 BGP Roles and OTC; RFC 9582 ROA profile; RFC 8893 export origin validation"
+scenarios = ["missing-import-policy", "missing-export-policy", "valid-roa", "invalid-roa", "not-found-roa", "roa-max-length-violation", "wrong-origin-as", "unauthorized-pool-prefix", "peer-role-mismatch", "otc-customer-ingress-leak", "otc-peer-ingress-leak", "unauthorized-export"]
+minimum_repetitions = 30
+report = ["unexpected_route_accept_count", "unexpected_route_reject_count", "origin_validation_state", "peer_role_negotiation_state", "otc_leak_detection_count", "import_policy_coverage", "export_policy_coverage", "convergence_after_policy_change_ms"]
+acceptance_invariants = ["no-accept-of-invalid-origin", "no-accept-of-unauthorized-prefix", "no-export-without-explicit-policy", "role-mismatch-rejects-session"]
+notes = "Only apply RPKI ROA tests to address resources and origin ASNs for which a valid ROA is applicable. For private/internal address plans, use explicit per-peer authorized-prefix policy and relationship-aware leak prevention; do not invent public RPKI state."
