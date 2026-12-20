@@ -18,7 +18,6 @@ use network_contract::{
     validate, NetworkChangeContract, ValidationContext, ValidationReport, ValidationStatus,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
 const REQUIRED_COMPILER_SECURITY_CAPABILITIES: [&str; 4] = [
     "bgp",
     "bgp-rfc8212-explicit-policy",
@@ -26,6 +25,7 @@ const REQUIRED_COMPILER_SECURITY_CAPABILITIES: [&str; 4] = [
     "bgp-peer-specific-prefix-policy",
 ];
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetworkIntent {
     pub intent_id: String,
     pub intent_type: String,
