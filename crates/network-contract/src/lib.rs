@@ -877,8 +877,12 @@ mod tests {
     fn unsupported_capability_is_invalid() {
         let contract = valid_contract();
         let grant = authority();
-        let caps = vec!["bgp".into()];
-        let report = validate(&contract, &context(&grant, &assessments, &"2".repeat(64), &"c".repeat(64)));
+        let assessments =
+            capability_assessments(network_capability::CapabilityStatus::Unsupported);
+        let report = validate(
+            &contract,
+            &context(&grant, &assessments, &"2".repeat(64), &"c".repeat(64)),
+        );
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 
