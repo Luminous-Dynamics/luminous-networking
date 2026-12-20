@@ -71,7 +71,7 @@ def parse_next_hops(raw: str) -> dict[tuple[str, str], str]:
         node, equals, prefix = left.partition("=")
         if not separator or not equals or node not in CONTAINERS or not next_hop:
             raise argparse.ArgumentTypeError(
-                "next hops must look like r1=192.0.2.2@10.0.31.3"
+                "next hops must look like r1=192.0.2.2@10.0.31.2"
             )
         key = (node, prefix)
         if key in parsed:
@@ -178,7 +178,7 @@ def main() -> int:
         "--require-next-hop",
         type=parse_next_hops,
         default={},
-        help="assert exact route next hops, e.g. r1=192.0.2.2@10.0.31.3",
+        help="assert exact route next hops, e.g. r1=192.0.2.2@10.0.31.2",
     )
     args = parser.parse_args()
     try:
