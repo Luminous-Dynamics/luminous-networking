@@ -1408,20 +1408,23 @@ mod tests {
     fn contract_must_bind_all_compiler_security_capabilities() {
         let grant = authority();
         let assessments = assessments(CapabilityStatus::Verified);
-        let mut incomplete_contract = contract();
-        incomplete_contract
-            .preconditions
-            .required_capabilities
-            .retain(|capability| capability != "bgp-rfc9234-role-otc");
-        assert!(matches!(
-            compile(
-                &intent(),
-                &incomplete_contract,
-                &context(&grant, &assessments, &"e".repeat(64))
-            ),
-            Err(CompileError::CapabilityUnavailable(reason))
-                if reason.contains("mandatory compiler security capability")
-        ));
+
+        for required in REQUIRED_COMPILER_SECURITY_CAPABILITIES {
+            let mut incomplete_contract = contract();
+            incomplete_contract
+                .preconditions
+                .required_capabilities
+                .retain(|capability| capability != required);
+            assert!(matches!(
+                compile(
+                    &intent(),
+                    &incomplete_contract,
+                    &context(&grant, &assessments, &"e".repeat(64))
+                ),
+                Err(CompileError::CapabilityUnavailable(reason))
+                    if reason.contains("mandatory compiler security capability")
+            ), "omitting {required} must block compilation");
+        }
     }
 
     #[test]

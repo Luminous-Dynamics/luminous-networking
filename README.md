@@ -45,7 +45,7 @@ Product classes should share security, management, configuration and evidence mo
 - crates/netqual — dependency-free Rust qualification gate for benchmark observations.
 - crates/network-contract — typed contract model and fail-closed validation of authority evidence, scope, preconditions and capabilities.
 - crates/network-capability — exact-target, evidence-backed capability assessment; vendor claims do not qualify as verified support. The NCC validator consumes one assessment per scoped device and blocks missing, stale or unsupported requirements.
-- crates/network-plan — pure deterministic intent-to-FRR configuration compiler; requires a valid NCC and per-device capability evidence, and never deploys changes.
+- crates/network-plan — pure deterministic intent-to-FRR configuration compiler; requires five explicit NCC security capabilities and exact-target evidence, binds every peer's origin /32 and ASN, limits inbound route volume, and never deploys changes.
 - crates/network-plan/src/bin/scale-bench.rs — dependency-free compiler scaling and deterministic-output benchmark harness.
 - schemas/network-change-contract-v0.1.schema.json — initial JSON Schema proposal.
 - schemas/benchmark-run-manifest-v0.1.schema.json — initial benchmark-only manifest draft, retained for compatibility.

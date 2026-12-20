@@ -52,3 +52,42 @@ The separate 1,000-repetition, three-router metamorphic run in the same workflow
 - Output bytes were linear in router count for this synthetic ring. That is expected from the number of device configurations and canonical plan content; the route-policy line count is bounded by the fixed number of reserved loopback pools.
 - These results are for a pure software compiler on one GitHub-hosted Linux runner. They do not measure FRR parsing or convergence, BGP forwarding, a controller, an ASIC, a physical network, or a supported production scale.
 - Thirty repetitions provide a preliminary release baseline, not a full tail-latency characterization. Repeat on stable, controlled hardware and publish raw samples before setting performance guarantees.
+
+
+## Release-mode baseline after peer-origin and ingress-limit policy — 2026-12-20
+
+Source revision: `e96e7bf728a05b3328c8dffda6a8df100f97a8d1ee84f62a9dbbcfca40e0ae60`
+
+Workflow: [CI run #88](https://github.com/Luminous-Dynamics/luminous-networking/actions/runs/50657666603)
+
+Environment: GitHub-hosted Linux runner, Rust stable, Cargo release profile. Thirty repetitions per router count; four semantically equivalent input orderings were exercised across each case. Loopback-pool count was fixed at two. Process peak RSS for the 3–1,000-router scaling run: 15,216,640 bytes.
+
+| Routers / links | p50 compile + canonicalization | p95 | p99 | Canonical plan bytes | Devices/s at p50 |
+|---:|---:|---:|---:|---:|---:|
+| 3 | 15.153 µs | 33.750 µs | 50.346 µs | 7,031 | 197,980.6 |
+| 10 | 45.989 µs | 63.826 µs | 64.898 µs | 22,894 | 217,443.3 |
+| 100 | 527.152 µs | 562.926 µs | 752.140 µs | 228,322 | 189,698.6 |
+| 1,000 | 5.712 ms | 6.292 ms | 7.997 ms | 2,294,713 | 175,065.4 |
+
+The separate 1,000-repetition, three-router metamorphic run in the same workflow reported p50 54.582 µs, p95 62.323 µs and p99 87.401 µs. It applied four equivalent input-order variants and produced no canonical-output mismatches. That run's process peak RSS was 3,432,448 bytes.
+
+### Policy-cost comparison with the earlier release baseline
+
+The earlier release baseline (run #63, source revision `7df33a1c47d0fe0d31a54d96c3284fe7db8e0b35fa8d8f43d11e7daa94e524e0`) predates per-peer origin and forced inbound route accounting.
+
+| Routers | Earlier p50 | Current p50 | p50 delta | Earlier plan bytes | Current plan bytes | Size delta |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 12.93 µs | 15.153 µs | +17.2% | 4,340 | 7,031 | +62.0% |
+| 10 | 41.79 µs | 45.989 µs | +10.0% | 13,885 | 22,894 | +64.9% |
+| 100 | 464.25 µs | 527.152 µs | +13.5% | 137,484 | 228,322 | +66.1% |
+| 1,000 | 4.870 ms | 5.712 ms | +17.3% | 1,380,945 | 2,294,713 | +66.2% |
+
+This is an observed cost of the larger peer-specific policy, AS-path checks, strict BGP role statements, inbound soft-reconfiguration and forced maximum-prefix configuration. The process RSS for the scale run was approximately 41.7% higher than the earlier baseline. These are measurements of the planner and its output, **not** measurements of FRR's Adj-RIB-In memory or packet forwarding.
+
+### Interpretation and next comparison
+
+- The 1,000-router synthetic plan still compiles in approximately 5.71 ms p50 on this runner.
+- Output size and plan time increased after adding security policy. This is expected, and is now an explicit engineering budget rather than a hidden regression.
+- The compiler includes the complete per-device target and generated configuration in canonical JSON; output size grows with router count.
+- The forced inbound accounting memory cost has **not** been measured on a live FRR process. The current HIL target is to measure Adj-RIB-In memory, session shutdown at the limit, and route restoration after policy changes.
+- Run #88 is a software-only compile benchmark. It does not prove FRR config acceptance, BGP role negotiation, OTC behavior, RIB/FIB routes, or ASIC forwarding.
