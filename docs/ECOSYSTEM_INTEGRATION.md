@@ -62,3 +62,10 @@ Sources:
 - Input-format guide: https://batfish.readthedocs.io/en/latest/formats.html
 
 A Batfish PASS remains limited to the static configuration/model questions actually executed. It is not runtime verification, physical hardware qualification or proof of ASIC/driver behavior.
+
+
+## Loopback pool does not authenticate origin
+
+The current FRR compiler uses an explicitly reserved loopback pool and a /32-constrained prefix list. This bounds the address space that the policy will accept/advertise, but any peer allowed to send a /32 from that pool could still claim another device's loopback. A pool is not RPKI and is not a cryptographic identity.
+
+Production qualification must bind the pool to a trusted address allocation/source-of-truth record, constrain peer import/export behavior, and test seeded route-leak and unauthorized-origin cases. Use RPKI origin validation where its data and deployment model are applicable; do not label the pool filter itself as origin authentication.

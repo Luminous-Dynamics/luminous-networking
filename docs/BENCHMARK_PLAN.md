@@ -127,3 +127,49 @@ CI uses the pinned Python `jsonschema` 4.26.0 implementation, which supports Dra
 - rejection of a saturated generator, invalid calibration or missing immutable software-lab image digest.
 
 The validator and fixtures are test infrastructure; they do not authenticate evidence, verify digests against raw files or certify physical hardware.
+
+
+## Intent compiler scaling and determinism campaigns
+
+The dependency-free runner is `crates/network-plan/src/bin/scale-bench.rs`.
+
+Run the baseline campaign:
+
+```sh
+cargo run --release -p network-plan --bin scale-bench -- --counts 3,10,100,1000 --repetitions 30
+```
+
+Run the stretch campaign separately:
+
+```sh
+cargo run --release -p network-plan --bin scale-bench -- --include-stress --repetitions 30
+```
+
+The harness constructs a connected synthetic IPv4 ring, a valid NCC, one exact-target verified capability assessment per router, and reserved loopback allocation. It times the real compiler plus canonical plan serialization; setup/fixture construction is outside the timed interval. It records every sample, p50/p95/p99, canonical output size, devices per second and Linux process peak RSS when available. It verifies identical canonical bytes across repetitions.
+
+These are host-specific software measurements. They do not measure packet forwarding, FRR convergence, BGP performance, a network controller, ASIC throughput or physical reliability. Always record CPU, RAM, OS, Rust toolchain, release profile, exact source commit, router/link counts, capability assessment count and loopback pool count alongside the output.
+
+### Baseline targets
+
+- 3, 10, 100 and 1,000 routers: 30 repetitions each; publish the full distribution, not only the median.
+- 5,000 and 10,000 routers: optional stretch tests; do not imply support from a successful synthetic compile.
+- Zero canonical-output mismatches across identical compile repetitions.
+- No growth in per-device route-policy lines with router count when the loopback pool count is unchanged. The intended invariant is (O(P)) prefix-list entries per device, where (P) is reserved-pool count, rather than (O(R)) exact-loopback entries per device.
+- Track peak RSS and canonical plan bytes. Establish host baselines before setting absolute latency thresholds.
+
+### Metamorphic determinism campaign
+
+For each generated valid intent, apply semantically equivalent mutations:
+- reverse router order,
+- reverse link order,
+- reverse endpoints of each point-to-point link,
+- reverse loopback-pool order.
+
+Canonical plan bytes must remain identical. Invalid mutations must remain rejected:
+- expired authority or capability evidence,
+- wrong capability-assessment digest,
+- duplicate or out-of-scope device assessments,
+- loopback outside reserved allocation pools,
+- overlapping loopback pools.
+
+The test campaign should produce zero unexpected accepts, zero unexpected rejects and zero canonical digest mismatches. The current unit tests cover representative cases; the 1,000-repetition profile is a campaign target, not yet an executed result.

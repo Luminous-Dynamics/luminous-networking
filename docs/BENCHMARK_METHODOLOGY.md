@@ -93,3 +93,14 @@ Thirty repetitions is an initial internal target for convergence measurements, n
 A run is INCONCLUSIVE when the traffic generator is saturated, clocks are uncalibrated for a timing claim, device telemetry is incomplete, target identity is ambiguous, or raw evidence cannot be tied to the test manifest.
 
 A missing or queued runner result is NOT RUN—not PASS.
+
+
+## Intent compiler performance and metamorphic testing
+
+The intent compiler has a separate software-only benchmark because network forwarding performance is not a valid measure of configuration planning throughput.
+
+The scaling harness reports end-to-end compile plus canonical serialization latency, output bytes and process peak RSS for connected synthetic rings at 3, 10, 100 and 1,000 routers. Optional 5,000 and 10,000 router stretch cases are not product-support claims. Fixture construction is outside the timed region, and the output records every repetition so distributions can be recomputed.
+
+The deterministic metamorphic campaign reverses router order, link order, point-to-point endpoint order and loopback-pool order. These transformations must preserve canonical bytes. Seeded invalid mutations must remain rejected. The campaign target is at least 1,000 repetitions with zero canonical-output mismatches, zero unexpected accepts and zero unexpected rejects.
+
+The compiler emits one prefix-list entry per reserved loopback pool, constrained to /32 routes, and uses the same list for inbound and outbound routing. With a fixed pool count, per-device policy size is independent of router count. This bounds configuration growth; it does **not** authenticate route origin. Production deployment still requires exclusive pool allocation, peer-specific route policy and origin validation where applicable.

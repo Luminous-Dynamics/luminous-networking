@@ -46,6 +46,7 @@ Product classes should share security, management, configuration and evidence mo
 - crates/network-contract — typed contract model and fail-closed validation of authority evidence, scope, preconditions and capabilities.
 - crates/network-capability — exact-target, evidence-backed capability assessment; vendor claims do not qualify as verified support. The NCC validator consumes one assessment per scoped device and blocks missing, stale or unsupported requirements.
 - crates/network-plan — pure deterministic intent-to-FRR configuration compiler; requires a valid NCC and per-device capability evidence, and never deploys changes.
+- crates/network-plan/src/bin/scale-bench.rs — dependency-free compiler scaling and deterministic-output benchmark harness.
 - schemas/network-change-contract-v0.1.schema.json — initial JSON Schema proposal.
 - schemas/benchmark-run-manifest-v0.1.schema.json — initial benchmark-only manifest draft, retained for compatibility.
 - schemas/network-test-run-manifest-v0.2.schema.json — canonical evidence envelope for functional, fault-injection, security, conformance and performance tests.
@@ -102,3 +103,12 @@ The repository is licensed under AGPL-3.0-or-later unless a file or directory co
 ## First software lab
 
 Requires Containerlab 0.80+ and Docker. See the [FRR triangle lab](lab/three-router-frr/README.md). From the repository root, run lab-up.sh, then lab-smoke.py, then lab-fault-link.sh r1 eth1, and finally lab-down.sh. It is a software-lab control-plane and route-reachability test, not a physical forwarding benchmark.
+
+
+## Compiler scale benchmark
+
+Run the baseline campaign:
+
+    cargo run --release -p network-plan --bin scale-bench -- --counts 3,10,100,1000 --repetitions 30
+
+Add `--include-stress` for optional 5,000 and 10,000 router synthetic cases. The harness times pure software compilation and canonical serialization only; it is not a forwarding benchmark or product-support claim. See docs/BENCHMARK_PLAN.md for controls and interpretation.

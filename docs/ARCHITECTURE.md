@@ -99,3 +99,14 @@ The `network-plan` crate accepts a typed routed-fabric intent, its Network Chang
 The first compiler target is FRRouting eBGP over an explicit point-to-point IPv4 fabric. It emits stable per-device configurations with explicit inbound and outbound prefix filters for fabric loopbacks. It does not configure or contact devices. Canonical plan bytes are deterministic and are hashed by the trusted evidence collector rather than by a duplicate in-crate SHA-256 implementation.
 
 The compiler compares the intent's declared payload digest with the NCC digest but does not recompute it. The intent-ingestion boundary must hash canonical intent bytes and verify this binding before the plan can be considered by a later execution stage.
+
+
+## Reserved loopback pools and policy-size scaling
+
+The FRR intent compiler requires explicit, non-overlapping reserved IPv4 loopback pools. Every router loopback must be a usable host address within a pool, and pools cannot overlap point-to-point link subnets. Each device receives a `LUMINOUS-FABRIC` prefix-list rule per pool, constrained to /32 routes, and applies it both inbound and outbound. This changes per-device route-policy entry count from one rule per router to one rule per pool.
+
+This is a namespace and route-space constraint, not origin authentication. A peer can still advertise another /32 inside a reserved pool. Production deployment must establish exclusive pool ownership, apply peer-specific import/export policy, and use route-origin validation appropriate to the routing environment. The current compiler does not claim RPKI validation or anti-route-leak completeness.
+
+## Compiler benchmark protocol
+
+The `scale-bench` executable times the actual pure compile plus canonical serialization for synthetic connected rings. It is software-only and does not claim data-plane performance. The profile separates 3–1,000 router baseline sizes from 5,000/10,000 stretch sizes, records full latency samples/output bytes/RSS, and requires byte-for-byte stability under equivalent input reorderings.

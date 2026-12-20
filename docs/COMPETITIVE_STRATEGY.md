@@ -128,3 +128,12 @@ Sources:
 - Input-format guide: https://batfish.readthedocs.io/en/latest/formats.html
 
 A Batfish PASS remains limited to the static configuration/model questions actually executed. It is not runtime verification, physical hardware qualification or proof of ASIC/driver behavior.
+
+
+## Additional differentiation hypothesis: bounded policy and reproducible planning
+
+The first FRR compiler uses a reserved loopback-pool model rather than emitting every router /32 into every router's prefix list. At a fixed pool count, per-device policy entries are constant with router count. This is a configuration-size improvement to test, not a forwarding-performance improvement.
+
+The planned scale campaign measures p50/p95/p99 compile latency, output bytes, process peak RSS and devices/second at 3/10/100/1,000 routers, with optional 5,000/10,000 stress tests. A separate metamorphic campaign checks that reordering routers, links, endpoints and reserved pools cannot alter canonical output.
+
+The pool is only an allocation boundary; it does not prove route origin. A fair competitive comparison must also include peer-specific import/export policy, RPKI origin validation where applicable, and route-leak negative controls.
