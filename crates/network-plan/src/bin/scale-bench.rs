@@ -254,6 +254,7 @@ fn build_case(
                 "bgp-rfc8212-explicit-policy".into(),
                 "bgp-rfc9234-role-otc".into(),
                 "bgp-peer-specific-prefix-policy".into(),
+                "bgp-ingress-max-prefix-force".into(),
             ],
             capability_assessment_digest: capability_assessment_digest.clone(),
         },
