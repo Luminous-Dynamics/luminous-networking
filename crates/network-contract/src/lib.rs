@@ -6,9 +6,11 @@
 //! signatures, canonicalize scope digests, contact devices or execute changes.
 //! Those responsibilities belong to explicit adapters and trusted verifiers.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use network_capability::{AssessmentOutcome, CapabilityAssessment, FindingOutcome};
+use network_capability::{
+    AssessmentOutcome, CapabilityAssessment, CapabilityFinding, FindingOutcome,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetworkChangeContract {
@@ -287,38 +289,34 @@ pub fn validate(
 
     match context.capability_assessments {
         Some(assessments) => {
-            let mut assessed_devices = HashSet::new();
+            // Index once: validation must scale with the supplied evidence set,
+            // not rescan all assessments for every scoped device.
+            let scoped_devices: BTreeSet<&str> =
+                contract.scope.devices.iter().map(String::as_str).collect();
+            let mut assessment_index: BTreeMap<&str, Vec<&CapabilityAssessment>> =
+                BTreeMap::new();
+
             for assessment in assessments {
                 let device_id = assessment.target.platform_id.as_str();
-                if !contract
-                    .scope
-                    .devices
-                    .iter()
-                    .any(|device| device == device_id)
-                {
+                if !scoped_devices.contains(device_id) {
                     invalid.push(format!(
                         "capability assessment contains out-of-scope device: {device_id}"
                     ));
                 }
-                if !assessed_devices.insert(device_id) {
-                    inconclusive.push(format!(
-                        "duplicate capability assessments exist for device: {device_id}"
-                    ));
-                }
+                assessment_index
+                    .entry(device_id)
+                    .or_default()
+                    .push(assessment);
             }
 
             for device_id in &contract.scope.devices {
-                let matching: Vec<&CapabilityAssessment> = assessments
-                    .iter()
-                    .filter(|assessment| assessment.target.platform_id == *device_id)
-                    .collect();
-                if matching.is_empty() {
+                let Some(matching) = assessment_index.get(device_id.as_str()) else {
                     inconclusive.push(format!(
                         "capability assessment is missing for scoped device: {device_id}"
                     ));
                     continue;
-                }
-                if matching.len() > 1 {
+                };
+                if matching.len() != 1 {
                     inconclusive.push(format!(
                         "multiple capability assessments exist for scoped device: {device_id}"
                     ));
@@ -345,24 +343,32 @@ pub fn validate(
                         ));
                     }
                     AssessmentOutcome::Satisfied => {
+                        let mut finding_index: BTreeMap<&str, Vec<&CapabilityFinding>> =
+                            BTreeMap::new();
+                        for finding in &assessment.findings {
+                            finding_index
+                                .entry(finding.capability_id.as_str())
+                                .or_default()
+                                .push(finding);
+                        }
+
                         for required in &contract.preconditions.required_capabilities {
-                            match assessment
-                                .findings
-                                .iter()
-                                .find(|finding| finding.capability_id == *required)
-                            {
-                                Some(finding) if finding.outcome == FindingOutcome::Satisfied => {}
-                                Some(finding) if finding.outcome == FindingOutcome::Unsupported => {
-                                    invalid.push(format!(
-                                        "required capability {required} is unsupported on device {device_id}"
-                                    ));
-                                }
-                                Some(_) => inconclusive.push(format!(
-                                    "required capability {required} is inconclusive on device {device_id}"
-                                )),
+                            match finding_index.get(required.as_str()) {
                                 None => inconclusive.push(format!(
                                     "required capability {required} is absent from the assessment for device {device_id}"
                                 )),
+                                Some(findings) if findings.len() != 1 => inconclusive.push(format!(
+                                    "required capability {required} has duplicate findings on device {device_id}"
+                                )),
+                                Some(findings) => match findings[0].outcome {
+                                    FindingOutcome::Satisfied => {}
+                                    FindingOutcome::Unsupported => invalid.push(format!(
+                                        "required capability {required} is unsupported on device {device_id}"
+                                    )),
+                                    FindingOutcome::Inconclusive => inconclusive.push(format!(
+                                        "required capability {required} is inconclusive on device {device_id}"
+                                    )),
+                                },
                             }
                         }
                     }

@@ -384,14 +384,6 @@ fn validate_topology(
         }
 
         let range = subnet_range(&link.a);
-        if subnet_ranges
-            .iter()
-            .any(|(start, end)| range.0 <= *end && *start <= range.1)
-        {
-            return Err(CompileError::TopologyInvalid(
-                "point-to-point subnets overlap".into(),
-            ));
-        }
         subnet_ranges.push(range);
 
         for endpoint in [&link.a, &link.b] {
@@ -453,6 +445,17 @@ fn validate_topology(
                 peer_address: link.a.address,
                 peer_asn: router_a.autonomous_system,
             });
+    }
+
+    // Sort ranges once and compare adjacent intervals. This avoids an
+    // O(E^2) overlap scan for large topologies.
+    subnet_ranges.sort_unstable();
+    for adjacent in subnet_ranges.windows(2) {
+        if adjacent[1].0 <= adjacent[0].1 {
+            return Err(CompileError::TopologyInvalid(
+                "point-to-point subnets overlap".into(),
+            ));
+        }
     }
 
     for router in &intent.routers {
@@ -695,12 +698,24 @@ pub fn compile(
         CompileError::CapabilityUnavailable("capability assessment set is absent".into())
     })?;
 
+    // Reuse a single exact-device index after NCC validation. This keeps
+    // compiler capability resolution O(A log A + R log A), not O(A * R).
+    let mut assessment_index: BTreeMap<&str, Vec<_>> = BTreeMap::new();
+    for assessment in assessments {
+        assessment_index
+            .entry(assessment.target.platform_id.as_str())
+            .or_default()
+            .push(assessment);
+    }
+
     let mut targets = BTreeMap::new();
     for router in &intent.routers {
-        let matching: Vec<_> = assessments
-            .iter()
-            .filter(|assessment| assessment.target.platform_id == router.device_id)
-            .collect();
+        let Some(matching) = assessment_index.get(router.device_id.as_str()) else {
+            return Err(CompileError::CapabilityUnavailable(format!(
+                "capability assessment is missing for {}",
+                router.device_id
+            )));
+        };
         if matching.len() != 1 {
             return Err(CompileError::CapabilityUnavailable(format!(
                 "expected exactly one capability assessment for {}",
@@ -720,17 +735,28 @@ pub fn compile(
                 router.device_id
             )));
         }
+
+        let mut finding_index: BTreeMap<&str, Vec<_>> = BTreeMap::new();
+        for finding in &assessment.findings {
+            finding_index
+                .entry(finding.capability_id.as_str())
+                .or_default()
+                .push(finding);
+        }
         for required in &contract.preconditions.required_capabilities {
-            let Some(finding) = assessment
-                .findings
-                .iter()
-                .find(|finding| finding.capability_id == *required)
-            else {
+            let Some(findings) = finding_index.get(required.as_str()) else {
                 return Err(CompileError::CapabilityUnavailable(format!(
                     "required capability {} is missing on {}",
                     required, router.device_id
                 )));
             };
+            if findings.len() != 1 {
+                return Err(CompileError::CapabilityUnavailable(format!(
+                    "required capability {} has duplicate findings on {}",
+                    required, router.device_id
+                )));
+            }
+            let finding = findings[0];
             if finding.outcome != FindingOutcome::Satisfied {
                 return Err(CompileError::CapabilityUnavailable(format!(
                     "required capability {} is not satisfied on {}: {}",
