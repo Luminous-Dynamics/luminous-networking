@@ -113,3 +113,8 @@ Zero false accepts in 10,000 independent representative cases would give an appr
 - P4Runtime: control-plane API for P4-defined data planes; target-specific, not a generic switch API.
 
 A benchmark claim must disclose test class, sample size, confidence interval, exclusions, target hardware and software versions. A vendor data-sheet number and an independent lab result are not interchangeable.
+
+
+## Batfish compatibility boundary
+
+Batfish's current documented device-format list includes Cumulus Linux and SONiC but does not list standalone FRRouting as a vendor format. Although Cumulus and SONiC snapshots can contain FRR routing configuration, this does not establish direct support for the repository's standalone FRR container configs. Our adapter rejects an unsupported format and treats parser warnings/model issues as INCONCLUSIVE; it never infers safety from a partial parse.

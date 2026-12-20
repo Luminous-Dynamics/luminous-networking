@@ -47,3 +47,12 @@ The intended differentiator is to connect these systems through one auditable li
 Inventory snapshot → Intent → Independent authority → Capability-aware compile → Batfish preflight → Canary deployment → Runtime observations → Independent probes → Evidence receipt → Controlled reconciliation.
 
 Each upstream tool retains its domain role. Luminous owns the contract and the evidence chain that connects them.
+
+
+## Batfish format support boundary (verified against pybatfish 0.36.0 docs, 2026-12-20)
+
+Batfish's documented device formats include Cumulus Linux and SONiC but do **not** list standalone FRRouting as a vendor format. Cumulus snapshots concatenate hostname, /etc/network/interfaces, /etc/cumulus/ports.conf and /etc/frr/frr.conf into one config file per device. SONiC snapshots use sonic_configs/<device>/config_db.json and may include frr.conf, resolv.conf and snmp.yml.
+
+Therefore the current plain FRR Containerlab node configs must not be sent to Batfish and reported as analyzed unless a parser experiment confirms support. The new adapter rejects a vendor value of frr and returns INCONCLUSIVE for unsupported formats, partial parse results, any initialization issue, missing BGP model rows or failed service queries. Use it with an explicitly supported Cumulus or SONiC snapshot.
+
+A Batfish PASS is limited to the static configuration/model questions actually executed. It is not runtime verification, physical hardware qualification or proof of ASIC/driver behavior.

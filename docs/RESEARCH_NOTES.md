@@ -52,3 +52,8 @@
 ## Methodological caveats
 
 RFC 7747 measures BGP data-plane convergence; it does not provide a complete control-plane convergence benchmark. Controller provisioning and topology-change metrics need a separately defined control-plane test. RFC 9232 is a telemetry architecture, not a single performance benchmark. Project-specific test procedures must record their own assumptions and acceptance thresholds.
+
+
+## Batfish support boundary (checked 2026-12-20)
+
+The official pybatfish 0.36.0 format documentation lists A10, Arista, AWS, Azure, Cisco, Check Point, Cumulus Linux, F5 BIG-IP, Fortinet, Juniper, Palo Alto and SONiC. It documents FRR config as one component of Cumulus/SONiC formats, not as a standalone FRRouting vendor. Treat native FRR snapshot support as unverified until parser and model tests establish it. The adapter must fail closed on unsupported formats and any parse/init warning.
