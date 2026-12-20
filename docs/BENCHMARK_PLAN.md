@@ -113,3 +113,17 @@ The distinction is intentional: functional correctness and throughput benchmarki
 7. Treat a saturated traffic generator, missing timestamp calibration, incomplete telemetry or unknown DUT image/configuration as INCONCLUSIVE.
 
 The purpose is to beat comparable systems on measured operational outcomes, not to select an easier metric or mix unlike test classes.
+
+
+## Full JSON Schema validation
+
+CI uses the pinned Python `jsonschema` 4.26.0 implementation, which supports Draft 2020-12, to validate the schemas and positive/negative examples. The tests cover:
+- valid NCC v0.1 with its capability-assessment digest,
+- rejection when that digest is missing or malformed,
+- legacy benchmark v0.1 and functional NOT_RUN v0.2 fixtures,
+- functional PASS without benchmark-only generator/calibration fields,
+- rejection of missing configuration identity or raw artifacts,
+- performance PASS with calibrated unsaturated traffic generation,
+- rejection of a saturated generator, invalid calibration or missing immutable software-lab image digest.
+
+The validator and fixtures are test infrastructure; they do not authenticate evidence, verify digests against raw files or certify physical hardware.

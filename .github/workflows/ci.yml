@@ -46,6 +46,12 @@ jobs:
       - name: Formatting
         run: cargo fmt --all -- --check
 
+      - name: Install pinned JSON Schema validator
+        run: python3 -m pip install --disable-pip-version-check --requirement requirements-dev.txt
+
+      - name: Validate JSON Schemas against positive and negative fixtures
+        run: python3 scripts/validate-json-schemas.py
+
       - name: Validate repository schemas and lab fixtures
         run: python3 scripts/validate-specs.py
 
