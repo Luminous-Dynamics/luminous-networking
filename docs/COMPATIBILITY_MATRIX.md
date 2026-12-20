@@ -19,3 +19,10 @@
 Record vendor, model, board revision, ASIC/NIC, bootloader, firmware, NOS, kernel, driver, SDK, SAI and P4 runtime versions as applicable, supported and unsupported features, topology, traffic generator, calibration, raw measurements, source revision, evidence receipt, errata and recovery limitations.
 
 A feature marked candidate is not a product commitment. A feature must not be advertised as supported based solely on upstream source code or a generic API.
+
+
+## Exact-target qualification
+
+A capability matrix row is qualified only for the exact tuple recorded by `network-capability`: platform ID, vendor/model, board revision, forwarding silicon, firmware, NOS/version, kernel, driver, SDK and SAI. Optional versions are exact values, not wildcards.
+
+Vendor documentation and generic API exposure are `Advertised`, not `Verified`. Software-lab evidence is lower assurance than hardware-in-loop evidence; neither automatically qualifies a physical deployment. Missing, stale, mismatched or duplicate records produce INCONCLUSIVE. Known unsupported capabilities block a plan.

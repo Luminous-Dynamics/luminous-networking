@@ -80,3 +80,8 @@ A feature is not considered supported merely because it exists in a generic API.
 The Network Change Contract state machine is explicit: Draft → Validated → Authorized → Staged → Canary → RollingOut → Verifying → Committed. A failed active rollout may transition to RollingBack → RolledBack when a previously authorized rollback plan and known-good state remain available. Missing evidence blocks forward progress. Abort is available before rollout has begun. A terminal state cannot be reopened; a new mutation requires a new contract.
 
 The pure transition guard does not perform cryptographic verification or persist events. The caller must bind each evidence item to the current contract and persist every accepted transition in an auditable log.
+
+
+## Capability assurance
+
+The `network-capability` crate performs exact-target capability resolution before device-specific compilation. Its evidence level is explicit (software lab, hardware-in-loop or physical deployment). A vendor claim cannot satisfy a required capability. The NCC adapter should only translate a Satisfied capability assessment into the capability list presented to the contract validator.

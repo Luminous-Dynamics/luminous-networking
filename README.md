@@ -44,6 +44,7 @@ Product classes should share security, management, configuration and evidence mo
 
 - crates/netqual — dependency-free Rust qualification gate for benchmark observations.
 - crates/network-contract — typed contract model and fail-closed validation of authority evidence, scope, preconditions and capabilities.
+- crates/network-capability — exact-target, evidence-backed capability assessment; vendor claims do not qualify as verified support.
 - schemas/network-change-contract-v0.1.schema.json — initial JSON Schema proposal.
 - schemas/benchmark-run-manifest-v0.1.schema.json — initial benchmark-only manifest draft, retained for compatibility.
 - schemas/network-test-run-manifest-v0.2.schema.json — canonical evidence envelope for functional, fault-injection, security, conformance and performance tests.
