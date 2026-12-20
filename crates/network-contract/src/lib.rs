@@ -298,7 +298,6 @@ pub fn validate(
     }
 }
 
-
 /// Lifecycle state for a single Network Change Contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContractState {
@@ -372,9 +371,9 @@ pub fn transition_state(
             Some(ValidationStatus::Invalid) => {
                 Err(TransitionError::RejectedEvidence("contract validation"))
             }
-            Some(ValidationStatus::Inconclusive) | None => {
-                Err(TransitionError::MissingEvidence("complete contract validation"))
-            }
+            Some(ValidationStatus::Inconclusive) | None => Err(TransitionError::MissingEvidence(
+                "complete contract validation",
+            )),
         },
         (Validated, Authorized) => {
             require_true(evidence.authority_current, "current authorized grant")?;
@@ -382,7 +381,10 @@ pub fn transition_state(
         }
         (Authorized, Staged) => {
             require_true(evidence.authority_current, "current authorized grant")?;
-            require_true(evidence.preconditions_current, "current observed preconditions")?;
+            require_true(
+                evidence.preconditions_current,
+                "current observed preconditions",
+            )?;
             require_true(evidence.rollback_ready, "pre-authorized rollback readiness")?;
             Ok(Staged)
         }
@@ -394,7 +396,10 @@ pub fn transition_state(
         }
         (Canary, RollingOut) => {
             require_true(evidence.authority_current, "current authorized grant")?;
-            require_true(evidence.canary_verified, "successful independent canary verification")?;
+            require_true(
+                evidence.canary_verified,
+                "successful independent canary verification",
+            )?;
             Ok(RollingOut)
         }
         (RollingOut, Verifying) => {
@@ -419,7 +424,10 @@ pub fn transition_state(
             Ok(RollingBack)
         }
         (RollingBack, RolledBack) => {
-            require_true(evidence.rollback_verified, "independent rollback verification")?;
+            require_true(
+                evidence.rollback_verified,
+                "independent rollback verification",
+            )?;
             Ok(RolledBack)
         }
         (Draft | Validated | Authorized | Staged, Aborted) => Ok(Aborted),
@@ -504,7 +512,6 @@ mod tests {
         }
     }
 
-
     fn good_transition_evidence() -> TransitionEvidence {
         TransitionEvidence {
             validation: Some(ValidationStatus::Valid),
@@ -554,7 +561,9 @@ mod tests {
         };
         assert_eq!(
             transition_state(ContractState::Draft, ContractState::Validated, &evidence),
-            Err(TransitionError::MissingEvidence("complete contract validation"))
+            Err(TransitionError::MissingEvidence(
+                "complete contract validation"
+            ))
         );
     }
 
@@ -580,7 +589,9 @@ mod tests {
         };
         assert_eq!(
             transition_state(ContractState::Authorized, ContractState::Staged, &evidence),
-            Err(TransitionError::RejectedEvidence("current observed preconditions"))
+            Err(TransitionError::RejectedEvidence(
+                "current observed preconditions"
+            ))
         );
     }
 
@@ -607,7 +618,11 @@ mod tests {
             ..TransitionEvidence::default()
         };
         assert_eq!(
-            transition_state(ContractState::Verifying, ContractState::Committed, &evidence),
+            transition_state(
+                ContractState::Verifying,
+                ContractState::Committed,
+                &evidence
+            ),
             Err(TransitionError::MissingEvidence(
                 "complete independent post-change verification"
             ))
@@ -623,7 +638,11 @@ mod tests {
             ..TransitionEvidence::default()
         };
         assert_eq!(
-            transition_state(ContractState::RollingOut, ContractState::RollingBack, &evidence),
+            transition_state(
+                ContractState::RollingOut,
+                ContractState::RollingBack,
+                &evidence
+            ),
             Ok(ContractState::RollingBack)
         );
     }
@@ -635,7 +654,11 @@ mod tests {
             ..TransitionEvidence::default()
         };
         assert_eq!(
-            transition_state(ContractState::RollingBack, ContractState::RolledBack, &evidence),
+            transition_state(
+                ContractState::RollingBack,
+                ContractState::RolledBack,
+                &evidence
+            ),
             Err(TransitionError::RejectedEvidence(
                 "independent rollback verification"
             ))
@@ -646,7 +669,11 @@ mod tests {
     fn committed_state_is_terminal() {
         let evidence = good_transition_evidence();
         assert_eq!(
-            transition_state(ContractState::Committed, ContractState::RollingBack, &evidence),
+            transition_state(
+                ContractState::Committed,
+                ContractState::RollingBack,
+                &evidence
+            ),
             Err(TransitionError::InvalidTransition)
         );
     }
