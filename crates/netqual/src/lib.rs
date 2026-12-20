@@ -124,7 +124,7 @@ pub fn evaluate(
     // This prevents a zero-loss threshold from passing a run that dropped frames.
     let numerator = (lost_frames as u128) * 1_000_000_u128;
     let denominator = observation.tx_frames as u128;
-    let loss_ppm = ((numerator + denominator - 1) / denominator) as u64;
+    let loss_ppm = numerator.div_ceil(denominator) as u64;
 
     let mut failures = Vec::new();
     if observation.rx_goodput_bps < thresholds.min_goodput_bps {

@@ -228,6 +228,9 @@ pub fn validate(
     if contract.created_at_unix > context.now_unix {
         invalid.push("contract creation time is in the future".into());
     }
+    if contract.authority.expires_at_unix <= contract.created_at_unix {
+        invalid.push("contract authority expiry must follow contract creation".into());
+    }
     if contract.authority.expires_at_unix <= context.now_unix {
         invalid.push("contract authority has expired".into());
     }
@@ -292,6 +295,135 @@ pub fn validate(
             status: ValidationStatus::Valid,
             findings: Vec::new(),
         }
+    }
+}
+
+
+/// Lifecycle state for a single Network Change Contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContractState {
+    Draft,
+    Validated,
+    Authorized,
+    Staged,
+    Canary,
+    RollingOut,
+    Verifying,
+    Committed,
+    RollingBack,
+    RolledBack,
+    Aborted,
+}
+
+/// Fresh evidence required to authorize a lifecycle transition.
+///
+/// Every value is optional deliberately: missing evidence is distinguishable
+/// from a negative observation. A caller must refresh these facts immediately
+/// before each transition; stale booleans are not durable authorization.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TransitionEvidence {
+    pub validation: Option<ValidationStatus>,
+    pub authority_current: Option<bool>,
+    pub preconditions_current: Option<bool>,
+    pub rollback_ready: Option<bool>,
+    pub canary_verified: Option<bool>,
+    pub rollout_complete: Option<bool>,
+    pub verification_complete: Option<bool>,
+    pub known_good_state_available: Option<bool>,
+    pub rollback_verified: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransitionError {
+    InvalidTransition,
+    MissingEvidence(&'static str),
+    RejectedEvidence(&'static str),
+}
+
+fn require_true(value: Option<bool>, name: &'static str) -> Result<(), TransitionError> {
+    match value {
+        Some(true) => Ok(()),
+        Some(false) => Err(TransitionError::RejectedEvidence(name)),
+        None => Err(TransitionError::MissingEvidence(name)),
+    }
+}
+
+/// Apply one guarded lifecycle transition.
+///
+/// This is a pure state-transition guard. It does not persist an audit log,
+/// authenticate the evidence, communicate with devices, or perform a change.
+/// The caller must bind evidence to the current contract and append the
+/// accepted transition to a durable, tamper-evident event log.
+///
+/// Rollback is intentionally based on the contract's previously authorized
+/// rollback plan and availability of the known-good state. It does not require
+/// a still-live change grant: a grant expiring during a failed rollout must
+/// not prevent a bounded, pre-authorized restoration.
+pub fn transition_state(
+    current: ContractState,
+    next: ContractState,
+    evidence: &TransitionEvidence,
+) -> Result<ContractState, TransitionError> {
+    use ContractState::*;
+
+    match (current, next) {
+        (Draft, Validated) => match evidence.validation {
+            Some(ValidationStatus::Valid) => Ok(Validated),
+            Some(ValidationStatus::Invalid) => {
+                Err(TransitionError::RejectedEvidence("contract validation"))
+            }
+            Some(ValidationStatus::Inconclusive) | None => {
+                Err(TransitionError::MissingEvidence("complete contract validation"))
+            }
+        },
+        (Validated, Authorized) => {
+            require_true(evidence.authority_current, "current authorized grant")?;
+            Ok(Authorized)
+        }
+        (Authorized, Staged) => {
+            require_true(evidence.authority_current, "current authorized grant")?;
+            require_true(evidence.preconditions_current, "current observed preconditions")?;
+            require_true(evidence.rollback_ready, "pre-authorized rollback readiness")?;
+            Ok(Staged)
+        }
+        (Staged, Canary) => {
+            require_true(evidence.authority_current, "current authorized grant")?;
+            require_true(evidence.preconditions_current, "current observed preconditions")?;
+            require_true(evidence.rollback_ready, "pre-authorized rollback readiness")?;
+            Ok(Canary)
+        }
+        (Canary, RollingOut) => {
+            require_true(evidence.authority_current, "current authorized grant")?;
+            require_true(evidence.canary_verified, "successful independent canary verification")?;
+            Ok(RollingOut)
+        }
+        (RollingOut, Verifying) => {
+            require_true(evidence.authority_current, "current authorized grant")?;
+            require_true(evidence.rollout_complete, "complete bounded rollout")?;
+            Ok(Verifying)
+        }
+        (Verifying, Committed) => {
+            require_true(evidence.authority_current, "current authorized grant")?;
+            require_true(
+                evidence.verification_complete,
+                "complete independent post-change verification",
+            )?;
+            Ok(Committed)
+        }
+        (Staged | Canary | RollingOut | Verifying, RollingBack) => {
+            require_true(evidence.rollback_ready, "pre-authorized rollback plan")?;
+            require_true(
+                evidence.known_good_state_available,
+                "known-good state availability",
+            )?;
+            Ok(RollingBack)
+        }
+        (RollingBack, RolledBack) => {
+            require_true(evidence.rollback_verified, "independent rollback verification")?;
+            Ok(RolledBack)
+        }
+        (Draft | Validated | Authorized | Staged, Aborted) => Ok(Aborted),
+        _ => Err(TransitionError::InvalidTransition),
     }
 }
 
@@ -370,6 +502,153 @@ mod tests {
             observed_state_digest: Some(observed),
             available_capabilities: Some(capabilities),
         }
+    }
+
+
+    fn good_transition_evidence() -> TransitionEvidence {
+        TransitionEvidence {
+            validation: Some(ValidationStatus::Valid),
+            authority_current: Some(true),
+            preconditions_current: Some(true),
+            rollback_ready: Some(true),
+            canary_verified: Some(true),
+            rollout_complete: Some(true),
+            verification_complete: Some(true),
+            known_good_state_available: Some(true),
+            rollback_verified: Some(true),
+        }
+    }
+
+    #[test]
+    fn lifecycle_requires_each_ordered_gate() {
+        let evidence = good_transition_evidence();
+        let mut state = ContractState::Draft;
+        for next in [
+            ContractState::Validated,
+            ContractState::Authorized,
+            ContractState::Staged,
+            ContractState::Canary,
+            ContractState::RollingOut,
+            ContractState::Verifying,
+            ContractState::Committed,
+        ] {
+            state = transition_state(state, next, &evidence).expect("guarded transition");
+        }
+        assert_eq!(state, ContractState::Committed);
+    }
+
+    #[test]
+    fn lifecycle_rejects_skipped_authorization() {
+        let evidence = good_transition_evidence();
+        assert_eq!(
+            transition_state(ContractState::Draft, ContractState::Staged, &evidence),
+            Err(TransitionError::InvalidTransition)
+        );
+    }
+
+    #[test]
+    fn inconclusive_validation_cannot_advance() {
+        let evidence = TransitionEvidence {
+            validation: Some(ValidationStatus::Inconclusive),
+            ..TransitionEvidence::default()
+        };
+        assert_eq!(
+            transition_state(ContractState::Draft, ContractState::Validated, &evidence),
+            Err(TransitionError::MissingEvidence("complete contract validation"))
+        );
+    }
+
+    #[test]
+    fn invalid_validation_cannot_advance() {
+        let evidence = TransitionEvidence {
+            validation: Some(ValidationStatus::Invalid),
+            ..TransitionEvidence::default()
+        };
+        assert_eq!(
+            transition_state(ContractState::Draft, ContractState::Validated, &evidence),
+            Err(TransitionError::RejectedEvidence("contract validation"))
+        );
+    }
+
+    #[test]
+    fn stale_preconditions_block_staging() {
+        let evidence = TransitionEvidence {
+            authority_current: Some(true),
+            preconditions_current: Some(false),
+            rollback_ready: Some(true),
+            ..TransitionEvidence::default()
+        };
+        assert_eq!(
+            transition_state(ContractState::Authorized, ContractState::Staged, &evidence),
+            Err(TransitionError::RejectedEvidence("current observed preconditions"))
+        );
+    }
+
+    #[test]
+    fn unverified_canary_cannot_promote() {
+        let evidence = TransitionEvidence {
+            authority_current: Some(true),
+            canary_verified: Some(false),
+            ..TransitionEvidence::default()
+        };
+        assert_eq!(
+            transition_state(ContractState::Canary, ContractState::RollingOut, &evidence),
+            Err(TransitionError::RejectedEvidence(
+                "successful independent canary verification"
+            ))
+        );
+    }
+
+    #[test]
+    fn incomplete_verification_cannot_commit() {
+        let evidence = TransitionEvidence {
+            authority_current: Some(true),
+            verification_complete: None,
+            ..TransitionEvidence::default()
+        };
+        assert_eq!(
+            transition_state(ContractState::Verifying, ContractState::Committed, &evidence),
+            Err(TransitionError::MissingEvidence(
+                "complete independent post-change verification"
+            ))
+        );
+    }
+
+    #[test]
+    fn preauthorized_rollback_does_not_depend_on_live_grant() {
+        let evidence = TransitionEvidence {
+            rollback_ready: Some(true),
+            known_good_state_available: Some(true),
+            authority_current: Some(false),
+            ..TransitionEvidence::default()
+        };
+        assert_eq!(
+            transition_state(ContractState::RollingOut, ContractState::RollingBack, &evidence),
+            Ok(ContractState::RollingBack)
+        );
+    }
+
+    #[test]
+    fn rollback_requires_independent_verification() {
+        let evidence = TransitionEvidence {
+            rollback_verified: Some(false),
+            ..TransitionEvidence::default()
+        };
+        assert_eq!(
+            transition_state(ContractState::RollingBack, ContractState::RolledBack, &evidence),
+            Err(TransitionError::RejectedEvidence(
+                "independent rollback verification"
+            ))
+        );
+    }
+
+    #[test]
+    fn committed_state_is_terminal() {
+        let evidence = good_transition_evidence();
+        assert_eq!(
+            transition_state(ContractState::Committed, ContractState::RollingBack, &evidence),
+            Err(TransitionError::InvalidTransition)
+        );
     }
 
     #[test]
