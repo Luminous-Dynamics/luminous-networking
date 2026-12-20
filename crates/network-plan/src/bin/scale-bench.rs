@@ -14,15 +14,14 @@ use std::net::Ipv4Addr;
 use std::time::Instant;
 
 use network_capability::{
-    assess, CapabilityRecord, CapabilityRequirement, CapabilityStatus, EvidenceLevel, TargetIdentity,
+    assess, CapabilityRecord, CapabilityRequirement, CapabilityStatus, EvidenceLevel,
+    TargetIdentity,
 };
 use network_contract::{
     Authority, AuthorityEvidence, AuthorityStatus, Canary, Intent, Issuer, NetworkChangeContract,
     Preconditions, RiskBound, Scope, ValidationContext, Verification,
 };
-use network_plan::{
-    compile, LinkEndpoint, LinkIntent, LoopbackPool, NetworkIntent, RouterIntent,
-};
+use network_plan::{compile, LinkEndpoint, LinkIntent, LoopbackPool, NetworkIntent, RouterIntent};
 
 #[derive(Debug)]
 struct Options {
@@ -39,7 +38,9 @@ fn parse_options() -> Result<Options, String> {
     while let Some(argument) = args.next() {
         match argument.as_str() {
             "--counts" => {
-                let raw = args.next().ok_or("--counts requires comma-separated values")?;
+                let raw = args
+                    .next()
+                    .ok_or("--counts requires comma-separated values")?;
                 counts = raw
                     .split(',')
                     .map(|value| {
@@ -79,7 +80,10 @@ fn parse_options() -> Result<Options, String> {
     counts.sort_unstable();
     counts.dedup();
 
-    Ok(Options { counts, repetitions })
+    Ok(Options {
+        counts,
+        repetitions,
+    })
 }
 
 fn target(device_id: &str) -> TargetIdentity {
@@ -322,23 +326,14 @@ fn run_count(count: usize, repetitions: usize) -> Result<String, Box<dyn Error>>
             "\"p99\":{},\"samples\":[{}]}},\"canonical_plan_bytes\":{},",
             "\"devices_compiled_per_second\":{:.3}}}"
         ),
-        count,
-        count,
-        repetitions,
-        p50,
-        p95,
-        p99,
-        sample_json,
-        canonical_bytes,
-        devices_per_second
+        count, count, repetitions, p50, p95, p99, sample_json, canonical_bytes, devices_per_second
     ))
 }
 
 fn main() {
     let result = (|| -> Result<(), Box<dyn Error>> {
-        let options = parse_options().map_err(|message| {
-            io::Error::new(io::ErrorKind::InvalidInput, message)
-        })?;
+        let options = parse_options()
+            .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
         let results = options
             .counts
             .iter()
