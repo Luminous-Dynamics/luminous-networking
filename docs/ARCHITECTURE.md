@@ -1,0 +1,75 @@
+# Reference Architecture
+
+## Layer model
+
+    Operator / Fleet UX
+            |
+    Network intent and policy API
+            |
+    Authority, identity and consent
+            |
+    Typed intent compiler + capability negotiation
+            |
+    Staged change executor / local agent
+            |
+    Platform adapters
+       |       |       |
+     Linux    FRR    SONiC / OpenConfig / P4Runtime
+       |       |       |
+    Kernel / NIC / ASIC / switch fabric
+            |
+    Observation and telemetry
+            |
+    Independent verification + evidence receipt
+
+Symthaea may analyse, predict and recommend. Mycelix may supply identity, authority and provenance services. Neither becomes the source of physical truth or an implicit authorization bypass.
+
+## Control plane versus data plane
+
+The data plane must remain useful without the fleet controller. An established configuration remains active during controller loss. New changes require local authority and policy; expired or unreachable central authorization does not imply permission to mutate.
+
+The network controller is not a mandatory forwarding dependency.
+
+## Core components
+
+| Component | Responsibility | Trust requirement |
+|---|---|---|
+| Intent API | Desired connectivity, segmentation and QoS | Typed input; no direct device commands |
+| Authority service | Authenticate actor and scope permission | Explicit grants, expiry and revocation |
+| Capability model | Describe device/NOS feature support | Evidence-backed per-platform declarations |
+| Compiler | Map intent to concrete configuration plan | Deterministic output; explain unsupported requirements |
+| Change executor | Canary, stage, apply and rollback | Bounded blast radius and idempotent steps |
+| Local agent | Execute permitted local actions | Least privilege; safe when isolated |
+| Adapters | FRR, Linux, SONiC, gNMI, P4Runtime | Versioned interface and conformance tests |
+| Observer | Collect state, counters and events | Timestamp/source/calibration metadata |
+| Verifier | Compare intent with observed state | Independent read path where possible |
+| Evidence builder | Bind actions and measurements into receipts | Content digests and provenance |
+
+## Integration boundaries
+
+- luminous-platform: host lifecycle, NixOS integration, machine contracts and platform composition.
+- luminous-edge: NixOS meta-flake that composes validated modules.
+- luminous-networking: routing, switching, network policy, adapters, telemetry and network qualification.
+- xenia-peer / xenia-wire: secure remote session and application-layer communication; not replacements for IP, Ethernet or physical networking.
+- mycelix: optional identity, authority, provenance and governance integrations.
+- symthaea: analysis and optimization recommendations, never self-authorization.
+
+Avoid circular dependencies. Networking must remain independently buildable and operable.
+
+## Hardware strategy
+
+Use merchant silicon and established carrier platforms first. Maintain a compatibility tuple:
+
+    {board, ASIC/NIC, firmware, NOS, driver, SDK, protocol features, thermal profile}
+
+A feature is not considered supported merely because it exists in a generic API. Record target-specific coverage.
+
+## Architecture decision rules
+
+1. Prefer standards-based interfaces when device implementations are testable.
+2. Prefer mature protocol implementations over reimplementations.
+3. Keep policy and control services restartable without disrupting packet forwarding.
+4. Make state transitions explicit and idempotent.
+5. Treat stale telemetry as stale, never as healthy.
+6. Require explicit capability negotiation and reject unsupported critical requirements.
+7. Keep the measurement harness separate from the DUT where feasible.
