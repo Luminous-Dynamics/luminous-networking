@@ -66,7 +66,7 @@ jobs:
 
       - name: Compiler scale and metamorphic benchmark smoke tests
         run: |
-          cargo run --locked --offline -p network-plan --bin scale-bench -- --counts 3,10,100 --repetitions 4
+          cargo run --locked --offline -p network-plan --bin scale-bench -- --counts 3,10,100,1000 --repetitions 4
           cargo run --locked --offline -p network-plan --bin scale-bench -- --counts 3 --repetitions 1000
 
       - name: Clippy
