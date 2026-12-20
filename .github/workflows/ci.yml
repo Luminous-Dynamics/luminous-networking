@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: \${{ github.workflow }}-\${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -23,13 +23,13 @@ jobs:
       - name: Check out the exact revision under test
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Verify checkout identity and install toolchain
         shell: bash
         run: |
-          expected='\${{ github.event.pull_request.head.sha || github.sha }}'
+          expected='${{ github.event.pull_request.head.sha || github.sha }}'
           actual="$(git rev-parse HEAD)"
           test "$actual" = "$expected"
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
