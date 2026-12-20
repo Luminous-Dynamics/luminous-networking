@@ -650,11 +650,11 @@ fn render_frr(
     for peer in peers {
         output.push_str(&format!("  neighbor {} activate\n", peer.peer_address));
         output.push_str(&format!(
-            "  neighbor {} prefix-list LUMINOUS-IN in\n",
+            "  neighbor {} prefix-list LUMINOUS-FABRIC in\n",
             peer.peer_address
         ));
         output.push_str(&format!(
-            "  neighbor {} prefix-list LUMINOUS-OUT out\n",
+            "  neighbor {} prefix-list LUMINOUS-FABRIC out\n",
             peer.peer_address
         ));
     }
