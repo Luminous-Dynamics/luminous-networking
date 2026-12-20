@@ -69,3 +69,16 @@ A bounded failed rollout may transition from Staged, Canary, RollingOut or Verif
 Promotion requires fresh positive evidence. Missing evidence produces a distinct error from rejected evidence. Rollback relies on the contract's previously authorized rollback plan and availability of the known-good state; it does not require a live change grant, because expiration during a failed rollout must not block a bounded pre-authorized restoration.
 
 This is a state-transition guard, not a persistent event log, signature verifier or live device executor.
+
+
+## Per-device capability evidence (implemented)
+
+The contract precondition now includes `capability_assessment_digest`, which binds the canonical set of per-device capability assessments. Validation requires exactly one assessment for every device ID in `scope.devices`; the assessment's `TargetIdentity.platform_id` must equal that device ID.
+
+For each scoped device:
+- all required capabilities must have `FindingOutcome::Satisfied`;
+- a current evidence-backed `Unsupported` finding makes the contract `Invalid`;
+- an absent, advertised-only, experimental, stale, mismatched, duplicate or otherwise inconclusive assessment blocks promotion as `Inconclusive`;
+- an assessment for a device outside the contract scope makes the contract `Invalid`.
+
+The validator compares the collector-provided assessment-set digest with the contract's digest. It does not canonicalize, hash or authenticate the assessment records itself. The evidence collector must compute the canonical digest and verify record provenance before submitting the context.

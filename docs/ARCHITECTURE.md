@@ -85,3 +85,8 @@ The pure transition guard does not perform cryptographic verification or persist
 ## Capability assurance
 
 The `network-capability` crate performs exact-target capability resolution before device-specific compilation. Its evidence level is explicit (software lab, hardware-in-loop or physical deployment). A vendor claim cannot satisfy a required capability. The NCC adapter should only translate a Satisfied capability assessment into the capability list presented to the contract validator.
+
+
+## Capability assessment is a deployment precondition
+
+Before an NCC can validate, the caller supplies one capability assessment for every scoped device. Each assessment carries the exact hardware/software target tuple and evidence level. The contract's capability-assessment digest binds the set. Missing or uncertain capability records block validation; explicitly unsupported required functions invalidate it. The trusted collector remains responsible for hashing/canonicalizing the records and authenticating evidence provenance.

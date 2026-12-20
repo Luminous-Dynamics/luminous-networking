@@ -49,3 +49,15 @@ The crate checks digest syntax and metadata consistency. It does not hash refere
 ## Integration with the Network Change Contract
 
 The contract compiler should resolve every required capability against the exact device tuple before generating a plan. Only the capabilities returned by a satisfied assessment should be exposed to the NCC validator. Mismatched, advertised-only or expired records remain inconclusive and block promotion.
+
+
+## NCC integration (implemented)
+
+The `network-contract` crate consumes `CapabilityAssessment` values from `network-capability`. Every assessment includes the exact `TargetIdentity`; its `platform_id` must map one-to-one to a device in the NCC scope.
+
+For every required capability on every scoped device:
+- `Satisfied` permits validation to continue;
+- `Unsupported` makes the contract invalid;
+- missing, stale, mismatched, duplicate or `Inconclusive` evidence blocks promotion.
+
+The contract binds the canonical assessment set via `preconditions.capability_assessment_digest`. The NCC validator compares the digest supplied by the trusted collector; it does not compute or cryptographically authenticate the assessment-set receipt.
