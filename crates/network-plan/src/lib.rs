@@ -1562,6 +1562,7 @@ mod tests {
     fn loopback_outside_reserved_pool_is_rejected() {
         let mut invalid = intent();
         invalid.routers[2].loopback = Ipv4Addr::new(198, 51, 100, 3);
+        invalid.route_origins[2].prefix = Ipv4Addr::new(198, 51, 100, 3);
         let grant = authority();
         let assessments = assessments(CapabilityStatus::Verified);
         assert!(matches!(
@@ -1613,26 +1614,41 @@ mod tests {
     }
 
     #[test]
-    fn multiple_loopback_pools_render_deterministically() {
+    fn unused_loopback_pools_do_not_change_peer_specific_configuration() {
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        let baseline = compile(
+            &intent(),
+            &contract(),
+            &context(&grant, &assessments, &"e".repeat(64)),
+        )
+        .expect("single pool intent compiles");
+
         let mut input = intent();
         input.loopback_pools.push(LoopbackPool {
             network: Ipv4Addr::new(198, 18, 0, 0),
             prefix_len: 16,
         });
         input.loopback_pools.reverse();
-        let grant = authority();
-        let assessments = assessments(CapabilityStatus::Verified);
         let compiled = compile(
             &input,
             &contract(),
             &context(&grant, &assessments, &"e".repeat(64)),
         )
-        .expect("unused reserved pool is permitted");
-        let config = &compiled.devices[0].configuration;
-        assert!(config
-            .contains("ip prefix-list LUMINOUS-FABRIC seq 10 permit 192.0.0.0/16 ge 32 le 32"));
-        assert!(config
-            .contains("ip prefix-list LUMINOUS-FABRIC seq 20 permit 198.18.0.0/16 ge 32 le 32"));
+        .expect("additional unused reserved pool is permitted");
+
+        for (baseline_device, compiled_device) in
+            baseline.devices.iter().zip(compiled.devices.iter())
+        {
+            assert_eq!(
+                baseline_device.configuration,
+                compiled_device.configuration
+            );
+            assert!(compiled_device
+                .configuration
+                .contains("LUMINOUS-PFX-IN-000"));
+            assert!(!compiled_device.configuration.contains("LUMINOUS-FABRIC"));
+        }
     }
 
     #[test]
