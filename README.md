@@ -53,6 +53,8 @@ Product classes should share security, management, configuration and evidence mo
 - docs/COMPATIBILITY_MATRIX.md — target-specific capability inventory; all entries currently unqualified.
 - docs/RESEARCH_NOTES.md — standards, open projects and source register.
 - docs/LICENSING.md — software, hardware and third-party licensing boundaries.
+- docs/REPOSITORY_SETTINGS.md — intended GitHub description, topics, feature toggles and main-branch ruleset.
+- .github/workflows/ci.yml and .github/dependabot.yml — exact-revision Rust gates and dependency-update configuration.
 - benchmarks/profiles.toml — provisional campaign profiles, not product specifications.
 
 ## Quick start
