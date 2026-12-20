@@ -163,6 +163,7 @@ struct PeerPort {
     peer_asn: u32,
     local_role: BgpRole,
     peer_origin_prefix: Ipv4Addr,
+    peer_origin_asn: u32,
 }
 
 fn nonempty(value: &str) -> bool {
@@ -629,6 +630,7 @@ fn validate_topology(
                 peer_asn: router_b.autonomous_system,
                 local_role: link.a_role,
                 peer_origin_prefix: origin_b.prefix,
+                peer_origin_asn: origin_b.origin_asn,
             });
         peer_ports
             .entry(router_b.device_id.clone())
@@ -642,6 +644,7 @@ fn validate_topology(
                 peer_asn: router_a.autonomous_system,
                 local_role: link.b_role,
                 peer_origin_prefix: origin_a.prefix,
+                peer_origin_asn: origin_a.origin_asn,
             });
     }
 
@@ -731,16 +734,16 @@ fn validate_topology(
 
 fn render_frr(router: &RouterIntent, peers: &[PeerPort]) -> String {
     let mut output = String::new();
-    output.push_str("frr version 10.7.1\n");
-    output.push_str("frr defaults traditional\n");
-    output.push_str(&format!("hostname {}\n", router.hostname));
-    output.push_str("service integrated-vtysh-config\n");
-    output.push_str("!\n");
-    output.push_str("ip forwarding\n");
-    output.push_str("!\n");
-    output.push_str("interface lo\n");
-    output.push_str(&format!(" ip address {}/32\n", router.loopback));
-    output.push_str("!\n");
+    output.push_str("frr version 10.7.1\\n");
+    output.push_str("frr defaults traditional\\n");
+    output.push_str(&format!("hostname {}\\n", router.hostname));
+    output.push_str("service integrated-vtysh-config\\n");
+    output.push_str("!\\n");
+    output.push_str("ip forwarding\\n");
+    output.push_str("!\\n");
+    output.push_str("interface lo\\n");
+    output.push_str(&format!(" ip address {}/32\\n", router.loopback));
+    output.push_str("!\\n");
 
     let mut ordered_peers = peers.to_vec();
     ordered_peers.sort_by(|left, right| {
@@ -751,60 +754,79 @@ fn render_frr(router: &RouterIntent, peers: &[PeerPort]) -> String {
         ))
     });
     for peer in &ordered_peers {
-        output.push_str(&format!("interface {}\n", peer.interface));
+        output.push_str(&format!("interface {}\\n", peer.interface));
         output.push_str(&format!(
-            " ip address {}/{}\n",
+            " ip address {}/{}\\n",
             peer.local_address, peer.prefix_len
         ));
-        output.push_str(" no shutdown\n");
-        output.push_str("!\n");
+        output.push_str(" no shutdown\\n");
+        output.push_str("!\\n");
     }
 
     for (index, peer) in ordered_peers.iter().enumerate() {
         output.push_str(&format!(
-            "ip prefix-list LUMINOUS-IN-{:03} seq 10 permit {}/32\n",
+            "ip prefix-list LUMINOUS-PFX-IN-{:03} seq 10 permit {}/32\\n",
             index, peer.peer_origin_prefix
         ));
         output.push_str(&format!(
-            "ip prefix-list LUMINOUS-OUT-{:03} seq 10 permit {}/32\n",
+            "ip as-path access-list LUMINOUS-AS-IN-{:03} permit _{}$\\n",
+            index, peer.peer_origin_asn
+        ));
+        output.push_str(&format!(
+            "route-map LUMINOUS-IMPORT-{:03} permit 10\\n",
+            index
+        ));
+        output.push_str(&format!(
+            " match ip address prefix-list LUMINOUS-PFX-IN-{:03}\\n",
+            index
+        ));
+        output.push_str(&format!(
+            " match as-path LUMINOUS-AS-IN-{:03}\\n",
+            index
+        ));
+        output.push_str(&format!(
+            "route-map LUMINOUS-IMPORT-{:03} deny 100\\n",
+            index
+        ));
+        output.push_str(&format!(
+            "ip prefix-list LUMINOUS-OUT-{:03} seq 10 permit {}/32\\n",
             index, router.loopback
         ));
     }
-    output.push_str("!\n");
+    output.push_str("!\\n");
 
-    output.push_str(&format!("router bgp {}\n", router.autonomous_system));
-    output.push_str(&format!(" bgp router-id {}\n", router.router_id));
-    for peer in &ordered_peers {
+    output.push_str(&format!("router bgp {}\\n", router.autonomous_system));
+    output.push_str(&format!(" bgp router-id {}\\n", router.router_id));
+    for (index, peer) in ordered_peers.iter().enumerate() {
         output.push_str(&format!(
-            " neighbor {} remote-as {}\n",
+            " neighbor {} remote-as {}\\n",
             peer.peer_address, peer.peer_asn
         ));
         output.push_str(&format!(
-            " neighbor {} local-role {} strict-mode\n",
-            peer.peer_address,
-            peer.local_role.as_frr()
+            " neighbor {} local-role {} strict-mode\\n",
+            peer.peer_address, peer.local_role.as_frr()
         ));
-    }
-    output.push_str(" address-family ipv4 unicast\n");
-    output.push_str(&format!("  network {}/32\n", router.loopback));
-    for (index, peer) in ordered_peers.iter().enumerate() {
-        output.push_str(&format!("  neighbor {} activate\n", peer.peer_address));
         output.push_str(&format!(
-            "  neighbor {} prefix-list LUMINOUS-IN-{:03} in\n",
+            " neighbor {} route-map LUMINOUS-IMPORT-{:03} in\\n",
             peer.peer_address, index
         ));
         output.push_str(&format!(
-            "  neighbor {} prefix-list LUMINOUS-OUT-{:03} out\n",
+            " neighbor {} prefix-list LUMINOUS-OUT-{:03} out\\n",
             peer.peer_address, index
         ));
         output.push_str(&format!(
-            "  neighbor {} maximum-prefix 1\n",
+            " neighbor {} maximum-prefix 1\\n",
             peer.peer_address
         ));
     }
-    output.push_str(" exit-address-family\n");
-    output.push_str("!\n");
-    output.push_str("line vty\n");
+    output.push_str(" address-family ipv4 unicast\\n");
+    output.push_str(&format!("  network {}/32\\n", router.loopback));
+    for peer in &ordered_peers {
+        output.push_str(&format!("  neighbor {} activate\\n", peer.peer_address));
+    }
+    output.push_str(" exit-address-family\\n");
+    output.push_str("!\\n");
+    output.push_str("line vty\\n");
     output.push('!');
     output
 }
@@ -1303,13 +1325,19 @@ mod tests {
             .contains("neighbor 10.0.31.2 remote-as 65003"));
         assert!(compiled.devices[0]
             .configuration
-            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-IN-000 in"));
+            .contains("neighbor 10.0.12.2 route-map LUMINOUS-IMPORT-000 in"));
         assert!(compiled.devices[0]
             .configuration
             .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-OUT-000 out"));
         assert!(compiled.devices[0]
             .configuration
-            .contains("ip prefix-list LUMINOUS-IN-000 seq 10 permit 192.0.2.2/32"));
+            .contains("ip prefix-list LUMINOUS-PFX-IN-000 seq 10 permit 192.0.2.2/32"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("ip as-path access-list LUMINOUS-AS-IN-000 permit _65002$"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains(" match as-path LUMINOUS-AS-IN-000"));
         assert!(compiled.devices[0]
             .configuration
             .contains("ip prefix-list LUMINOUS-OUT-000 seq 10 permit 192.0.2.1/32"));
