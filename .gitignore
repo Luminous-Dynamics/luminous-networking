@@ -1,0 +1,13 @@
+/target/
+/result
+.direnv/
+.env
+.env.*
+!.env.example
+*.pcap
+*.pcapng
+*.dump
+*.core
+*.log
+*.swp
+.DS_Store
