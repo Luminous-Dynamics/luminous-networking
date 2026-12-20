@@ -148,3 +148,8 @@ This is a software implementation slice, not a production security claim. RPKI R
 ## BGP role qualification caveat
 
 RFC 9234 roles apply to normal eBGP relationships, not complex per-prefix peer relationships. The compiler represents the relationship explicitly and rejects non-complementary pairs; it does not infer roles from a graph. Complex relationships need explicit per-prefix import/export policy and cannot claim the same in-band mutual-role validation. Strict negotiation and OTC behavior still need a live FRR 10.7.1 qualification run. <Cite refs={["turn160996search0","turn973286search1"]}/>
+
+
+### Adversarial inbound scale control
+
+The initial per-peer policy also uses FRR's forced maximum-prefix counting, with inbound soft-reconfiguration, so filtered routes count against the peer's route budget. This is a deliberate security/performance trade-off: it bounds raw received route count but stores inbound updates. A fair comparison must include that memory cost and test route-flood behavior; a route filter that drops untrusted prefixes is not, by itself, a complete resource-exhaustion control.

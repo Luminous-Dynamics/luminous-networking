@@ -72,3 +72,9 @@ The current FRR compiler requires all of the following identifiers to be explici
 - bgp-peer-specific-prefix-policy
 
 CI fixtures use synthetic SoftwareLab evidence to test the fail-closed wiring. They do not qualify FRR 10.7.1 on a real device. A deployment needs unexpired, source-authenticated evidence for the exact hardware, board, firmware, NOS, kernel, driver and FRR tuple. RPKI validation is a separate future capability and is not implied by these four identifiers.
+
+
+The peer ingress bound is also required as a distinct capability:
+- bgp-ingress-max-prefix-force
+
+This capability means the exact target supports inbound soft-reconfiguration and a forced maximum-prefix limit that counts rejected/filtered received routes. That behavior consumes memory and must be measured; it is not a zero-cost control.

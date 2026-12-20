@@ -119,3 +119,8 @@ The `scale-bench` executable times the actual pure compile plus canonical serial
 A reserved loopback pool is not origin authentication. The compiler's current pool prefix-list accepts /32s within the pool but does not prove which peer may originate each address. Production policy needs explicit per-peer origin authorization, and RPKI ROA validation only where the resource/ASN is eligible for a valid ROA.
 
 The next design boundary is a typed peer relationship plus route authorization. Qualify RFC 8212 fail-closed import/export behavior, RFC 9234 BGP Roles/OTC when supported, and RFC 9582/8893 RPKI origin validation where applicable. Capability support must be exact-target and verified; an unsupported or unknown feature cannot be silently replaced with an unqualified policy.
+
+
+### Bound raw inbound route volume
+
+Each peer configuration also enables inbound soft-reconfiguration and a forced maximum-prefix of one. FRR's force mode counts rejected prefixes as well as accepted ones, preventing an inbound deny route-map from hiding a large route flood from the prefix-count limit. The cost is additional Adj-RIB-In memory. The compiler therefore requires a fifth exact-target capability, bgp-ingress-max-prefix-force, and the hardware-in-loop campaign must measure memory and verify the configured shutdown behavior.
