@@ -1,0 +1,58 @@
+# Network Change Contract (NCC)
+
+**Status:** initial design proposal, not a stable wire specification.
+
+## Purpose
+
+An NCC describes a proposed network mutation in a form that can be authorized, compiled, staged, observed and independently verified.
+
+It is a control-plane contract. It does not replace NETCONF, gNMI, P4Runtime, device configuration formats or routing protocols.
+
+## Required sections
+
+1. Identity: contract ID, schema version, issuer and creation time.
+2. Scope: devices, sites, interfaces, routing domains and affected services.
+3. Intent: desired reachability, segmentation, routes, QoS and security invariants.
+4. Authority: actor, grant, scope, expiry, approver and revocation reference.
+5. Preconditions: observed-state digest, required capabilities, maintenance window and health.
+6. Plan: deterministic device-specific actions, ordering and dependencies.
+7. Risk bound: maximum affected devices, links, routes, tenants and services.
+8. Canary: initial target set and explicit promotion criteria.
+9. Rollback: prior known-good state, trigger conditions and recovery procedure.
+10. Verification: independent observations and expected invariants.
+11. Evidence: firmware/config/topology digests, timestamps, event logs and result status.
+
+## State machine
+
+    DRAFT
+      -> VALIDATED
+      -> AUTHORIZED
+      -> STAGED
+      -> CANARY
+      -> ROLLING_OUT
+      -> VERIFYING
+      -> COMMITTED
+
+Any state before COMMITTED may enter ABORTED or ROLLBACK.
+
+Unknown state, lost authority, failed precondition or unverifiable result must block promotion.
+
+## Safety rules
+
+- A contract cannot confer authority on its own issuer.
+- A capability mismatch is a hard block for required behavior.
+- A stale observed-state digest invalidates the plan and requires revalidation.
+- Device acknowledgement is not verification.
+- A health signal must have source, timestamp, freshness bound and quality status.
+- Canary promotion requires explicit, machine-checkable criteria.
+- Rollback is itself an authorized, bounded action with independent post-checks.
+- A partitioned controller cannot silently widen local authority.
+- Every contract and transition is attributable and tamper-evident.
+
+## First implementation scope
+
+The first Rust version should parse a typed contract, validate required fields and capability declarations, produce a deterministic plan digest, and reject invalid or incomplete inputs. It must not yet contain live device credentials or perform device mutations.
+
+## Non-goals
+
+NCC is not a new routing protocol, a universal device configuration language, a proof of hardware correctness, or an AI agent permission system.
