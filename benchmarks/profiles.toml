@@ -1,0 +1,60 @@
+# Provisional profiles. These are campaign hypotheses, not standards
+# requirements, hardware guarantees or measured product specifications.
+
+[profile.edge_router_smoke]
+class = "software_lab"
+dut_role = "edge-router"
+frame_sizes_bytes = [64, 128, 256, 512, 1024, 1280, 1518]
+offered_load_percent = [10, 50, 80, 95]
+flow_counts = [1, 64, 1024]
+minimum_duration_seconds = 60
+minimum_samples = 1000
+report = ["goodput_bps", "packets_per_second", "loss_ppm", "p50_latency_ns", "p99_latency_ns", "p999_latency_ns", "cpu_percent"]
+
+[profile.edge_router_soak]
+class = "hardware_in_loop"
+dut_role = "edge-router"
+frame_sizes_bytes = [64, 512, 1518, 9000]
+offered_load_percent = [50, 80]
+flow_counts = [64, 1024, 10000]
+minimum_duration_seconds = 3600
+minimum_samples = 10000
+report = ["goodput_bps", "loss_ppm", "p50_latency_ns", "p99_latency_ns", "p999_latency_ns", "cpu_percent", "memory_bytes", "watts", "temperature_c", "fan_rpm"]
+
+[profile.switch_forwarding]
+class = "hardware_in_loop"
+dut_role = "campus-or-datacenter-switch"
+frame_sizes_bytes = [64, 128, 256, 512, 1024, 1518, 9000]
+offered_load_percent = [10, 50, 80, 95, 100]
+flow_counts = [1, 64, 1024, 10000]
+minimum_duration_seconds = 600
+minimum_samples = 10000
+report = ["offered_bps", "goodput_bps", "loss_ppm", "reordering_ppm", "p50_latency_ns", "p99_latency_ns", "p999_latency_ns", "queue_drops", "watts", "temperature_c"]
+
+[profile.routing_failover]
+class = "software_lab"
+dut_role = "routed-fabric"
+scenario = "single-link-failure-with-preinstalled-alternate-path"
+minimum_duration_seconds = 600
+minimum_samples = 1000
+report = ["packet_loss_ppm", "blackhole_duration_ms", "convergence_ms", "transient_loop_count", "route_leak_count", "time_to_stable_state_ms"]
+
+[profile.controller_partition]
+class = "software_lab"
+dut_role = "federated-site"
+partition_duration_seconds = 86400
+report = ["forwarding_availability", "local_policy_enforcement", "authorization_freshness", "telemetry_buffering", "rejoin_reconciliation_errors", "unauthorized_mutations"]
+
+[profile.change_safety]
+class = "simulation_and_software_lab"
+dut_role = "fleet-controller"
+unsafe_change_cases = 1000
+valid_change_cases = 300
+report = ["false_accepts", "false_rejects", "rollback_success_rate", "rollback_duration_ms", "blast_radius", "evidence_completeness"]
+
+[profile.wireless_enterprise]
+class = "hardware_in_loop"
+dut_role = "wifi-access-point"
+standard_baseline = "certified-wifi-7"
+client_mix_minimum = 5
+report = ["throughput_per_client", "p50_latency_ms", "p99_latency_ms", "roaming_interruption_ms", "retry_rate", "airtime_fairness", "coverage_edge_goodput", "watts"]
