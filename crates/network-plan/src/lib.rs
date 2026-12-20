@@ -780,10 +780,7 @@ fn render_frr(router: &RouterIntent, peers: &[PeerPort]) -> String {
             " match ip address prefix-list LUMINOUS-PFX-IN-{:03}\\n",
             index
         ));
-        output.push_str(&format!(
-            " match as-path LUMINOUS-AS-IN-{:03}\\n",
-            index
-        ));
+        output.push_str(&format!(" match as-path LUMINOUS-AS-IN-{:03}\\n", index));
         output.push_str(&format!(
             "route-map LUMINOUS-IMPORT-{:03} deny 100\\n",
             index
@@ -804,7 +801,8 @@ fn render_frr(router: &RouterIntent, peers: &[PeerPort]) -> String {
         ));
         output.push_str(&format!(
             " neighbor {} local-role {} strict-mode\\n",
-            peer.peer_address, peer.local_role.as_frr()
+            peer.peer_address,
+            peer.local_role.as_frr()
         ));
         output.push_str(&format!(
             " neighbor {} route-map LUMINOUS-IMPORT-{:03} in\\n",
@@ -1526,7 +1524,11 @@ mod tests {
         let grant = authority();
         let assessments = assessments(CapabilityStatus::Verified);
         assert!(matches!(
-            compile(&invalid, &contract(), &context(&grant, &assessments, &"e".repeat(64))),
+            compile(
+                &invalid,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
             Err(CompileError::IntentInvalid(_))
         ));
     }
