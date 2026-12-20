@@ -67,6 +67,20 @@ require(
     "source revision format",
 )
 require("profile" in profiles and len(profiles["profile"]) >= 5, "benchmark profiles present")
+for profile_name in ("bgp_data_plane_convergence", "controller_control_plane_scale", "telemetry_overhead"):
+    require(profile_name in profiles["profile"], f"{profile_name} benchmark profile present")
+require(
+    "RFC 7747" in profiles["profile"]["bgp_data_plane_convergence"]["methodology"],
+    "BGP data-plane convergence profile identifies RFC 7747",
+)
+require(
+    "RFC 8455" in profiles["profile"]["controller_control_plane_scale"]["methodology"],
+    "controller profile identifies RFC 8455 terminology",
+)
+require(
+    "RFC 9232" in profiles["profile"]["telemetry_overhead"]["methodology"],
+    "telemetry profile identifies RFC 9232 framework",
+)
 
 require(manifest_v2.get("$schema") == draft, "network test manifest v0.2 schema draft")
 require(manifest_v2["properties"]["schema_version"]["const"] == "0.2", "network test manifest schema version")

@@ -58,3 +58,35 @@ dut_role = "wifi-access-point"
 standard_baseline = "certified-wifi-7"
 client_mix_minimum = 5
 report = ["throughput_per_client", "p50_latency_ms", "p99_latency_ms", "roaming_interruption_ms", "retry_rate", "airtime_fairness", "coverage_edge_goodput", "watts"]
+
+
+# BGP data-plane convergence methodology: RFC 7747.
+# Control-plane convergence is a separate measurement and is not covered by RFC 7747.
+[profile.bgp_data_plane_convergence]
+class = "hardware_in_loop"
+methodology = "RFC 7747; terminology from RFC 4098"
+dut_role = "BGP speaker"
+baseline_timer_profile = "default-protocol-timers"
+failure_scenarios = ["peer-loss", "downstream-link-loss", "route-withdrawal"]
+traffic_measurement = "external-black-box"
+minimum_repetitions = 30
+report = ["data_plane_convergence_ms", "blackhole_duration_ms", "packet_loss_ppm", "alternate_path_install_ms", "route_flap_count", "route_stability_ms"]
+
+# This profile uses RFC 8455 controller-performance terminology as a design guide.
+[profile.controller_control_plane_scale]
+class = "software_lab"
+methodology = "RFC 8455 terminology; project-specific test procedure"
+dut_role = "network-controller"
+route_or_path_requests = [100, 1000, 10000, 100000]
+minimum_repetitions = 10
+report = ["paths_provisioned_per_second", "topology_change_detection_ms", "intent_validation_ms", "plan_compile_ms", "controller_recovery_ms", "cpu_percent", "memory_bytes"]
+
+# Telemetry should provide timely visibility without materially degrading forwarding.
+[profile.telemetry_overhead]
+class = "hardware_in_loop"
+methodology = "RFC 9232 telemetry framework; project-specific test procedure"
+dut_role = "network-device"
+telemetry_modes = ["disabled", "periodic", "on-change", "streaming"]
+offered_load_percent = [10, 50, 80, 95]
+minimum_duration_seconds = 600
+report = ["telemetry_export_delay_ms", "telemetry_sample_loss_ppm", "forwarding_goodput_bps", "forwarding_p99_latency_ns", "queue_drops", "device_cpu_percent", "telemetry_bandwidth_bps", "watts"]

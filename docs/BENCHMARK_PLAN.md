@@ -92,3 +92,24 @@ The initial `benchmark-run-manifest-v0.1` was benchmark-centric. It remains as t
 The v0.2 manifest separates `test_kind` from `run_class`. A functional route-state test can pass with configuration identity, raw artifacts and evidence receipts without inventing a traffic generator or calibrated latency measurement. A `performance_benchmark` PASS additionally requires an unsaturated generator, valid calibration, synchronized clocks, duration/sample/frame counts and at least one reported performance metric.
 
 The distinction is intentional: functional correctness and throughput benchmarking answer different questions and must not be forced into identical acceptance preconditions.
+
+
+## Layer-specific methodology
+
+- **Ethernet switch forwarding:** use RFC 2544 and RFC 2889 for controlled throughput, frame loss, latency, congestion and switching behavior.
+- **TCP service performance:** use RFC 6349 for TCP throughput framing; do not substitute TCP goodput for packet-forwarding throughput.
+- **BGP data-plane convergence:** use RFC 7747 and its RFC 4098 terminology for black-box data-plane convergence after peer/downstream-link failures. RFC 7747 explicitly leaves control-plane convergence out of scope, so report RIB/control-plane and FIB/data-plane timing separately.
+- **Controller performance:** use RFC 8455 terminology for path provisioning rate, topology change detection and controller recovery. Treat the RFC as terminology/method inspiration, not a guarantee that our controller uses the same architecture.
+- **Telemetry:** use RFC 9232 as the architecture/taxonomy reference. Measure export delay, loss, CPU/bandwidth overhead and any impact on forwarding with telemetry disabled and enabled.
+
+## Comparison protocol
+
+1. Compare on identical hardware, optics, port breakout, link configuration and traffic-generator setup.
+2. Run the vendor NOS baseline and Luminous stack on the same physical DUT where platform support allows; if hardware differs, report it as a different comparison class.
+3. Separate plain forwarding from ACL, QoS, NAT, IPsec, telemetry and threat inspection.
+4. Measure both data-plane and control-plane convergence; record the fault trigger, first lost packet, first successful alternate-path packet, route state, and stable-state time.
+5. Randomize/interleave baseline and candidate runs where feasible; record ambient/device temperature, power, fan state and test order.
+6. Report distributions, repetitions, confidence intervals and all excluded/invalid runs. Thirty repetitions is an initial internal target for convergence profiles, not an RFC requirement.
+7. Treat a saturated traffic generator, missing timestamp calibration, incomplete telemetry or unknown DUT image/configuration as INCONCLUSIVE.
+
+The purpose is to beat comparable systems on measured operational outcomes, not to select an easier metric or mix unlike test classes.

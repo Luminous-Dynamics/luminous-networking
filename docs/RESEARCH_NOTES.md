@@ -39,3 +39,16 @@
 - Feature presence in a NOS does not prove support on a particular board, ASIC, driver or firmware.
 - Simulation is not hardware qualification.
 - Record publication date separately from event or standard effective date when tracking evolving technical claims.
+
+
+## Measurement and test frameworks
+
+- RFC 7747 — Basic BGP Convergence Benchmarking Methodology for Data-Plane Convergence: https://www.rfc-editor.org/rfc/rfc7747. It uses RFC 4098 convergence terminology and explicitly does not define control-plane convergence methodology.
+- RFC 8455 — Terminology for Benchmarking SDN Controller Performance: https://www.rfc-editor.org/rfc/rfc8455. Useful for path provisioning rate and topology-change detection concepts.
+- RFC 9232 — Network Telemetry Framework: https://www.rfc-editor.org/rfc/rfc9232. Provides architecture/taxonomy for data generation, collection, correlation and consumption.
+- OpenConfig Ondatra: https://github.com/openconfig/ondatra. Test runner for real and containerized network devices.
+- OpenConfig KNE: https://github.com/openconfig/kne. Kubernetes-based network emulation.
+
+## Methodological caveats
+
+RFC 7747 measures BGP data-plane convergence; it does not provide a complete control-plane convergence benchmark. Controller provisioning and topology-change metrics need a separately defined control-plane test. RFC 9232 is a telemetry architecture, not a single performance benchmark. Project-specific test procedures must record their own assumptions and acceptance thresholds.

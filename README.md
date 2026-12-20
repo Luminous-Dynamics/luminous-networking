@@ -53,6 +53,7 @@ Product classes should share security, management, configuration and evidence mo
 - docs/ARCHITECTURE.md — system layers, integration boundaries and invariants.
 - docs/NETWORK_CHANGE_CONTRACT.md — proposed contract for authorized, staged mutations.
 - docs/BENCHMARK_PLAN.md — measurement methodology and proposed, not achieved, targets.
+- docs/BENCHMARK_METHODOLOGY.md — layer-specific RFC methods and fair competitive comparison protocol.
 - docs/THREAT_AND_TRUST_MODEL.md — trust boundaries, security requirements and failure behavior.
 - docs/COMPATIBILITY_MATRIX.md — target-specific capability inventory; all entries currently unqualified.
 - docs/LAB_RUNBOOK.md — lab setup, evidence and fault-injection discipline.
