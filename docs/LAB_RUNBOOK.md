@@ -51,3 +51,6 @@ A NOT_RUN result is appropriate until a real test completes.
 ## Lab smoke harness unit tests
 
 The Python lab checker has offline unit tests for peer-count parsing, duplicate rejection, next-hop syntax, malformed route output and FRR peer-state counting. These run in CI without Docker. They validate the harness logic, not the live topology.
+
+
+Use the v0.2 manifest for new lab results. The FRR triangle is a functional/fault-injection test, not a performance benchmark, so its successful execution must not be forced to supply a traffic-generator or latency-calibration record. The sample fixture remains NOT_RUN until an actual lab run is captured.

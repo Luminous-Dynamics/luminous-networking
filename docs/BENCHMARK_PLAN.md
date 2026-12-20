@@ -83,3 +83,12 @@ Use schemas/benchmark-run-manifest-v0.1.schema.json for run provenance and resul
 The schema does not authenticate signatures or prove that a claimed digest corresponds to trustworthy physical evidence. The verifier and test harness must do that independently.
 
 For lab setup and result-class boundaries, see LAB_RUNBOOK.md.
+
+
+## Manifest versioning and test-kind distinction
+
+The initial `benchmark-run-manifest-v0.1` was benchmark-centric. It remains as the initial draft, but new functional, fault-injection, security and conformance results should use `network-test-run-manifest-v0.2`.
+
+The v0.2 manifest separates `test_kind` from `run_class`. A functional route-state test can pass with configuration identity, raw artifacts and evidence receipts without inventing a traffic generator or calibrated latency measurement. A `performance_benchmark` PASS additionally requires an unsaturated generator, valid calibration, synchronized clocks, duration/sample/frame counts and at least one reported performance metric.
+
+The distinction is intentional: functional correctness and throughput benchmarking answer different questions and must not be forced into identical acceptance preconditions.

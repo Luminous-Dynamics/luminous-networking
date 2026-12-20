@@ -25,6 +25,8 @@ def require(condition: bool, message: str) -> None:
 ncc = load_json(ROOT / "schemas/network-change-contract-v0.1.schema.json")
 manifest_schema = load_json(ROOT / "schemas/benchmark-run-manifest-v0.1.schema.json")
 fixture = load_json(ROOT / "tests/fixtures/benchmark-run-manifest-software-lab-not-run.json")
+manifest_v2 = load_json(ROOT / "schemas/network-test-run-manifest-v0.2.schema.json")
+fixture_v2 = load_json(ROOT / "tests/fixtures/network-test-run-manifest-fault-injection-not-run-v0.2.json")
 profiles = tomllib.loads((ROOT / "benchmarks/profiles.toml").read_text(encoding="utf-8"))
 
 draft = "https://json-schema.org/draft/2020-12/schema"
@@ -66,6 +68,47 @@ require(
 )
 require("profile" in profiles and len(profiles["profile"]) >= 5, "benchmark profiles present")
 
+require(manifest_v2.get("$schema") == draft, "network test manifest v0.2 schema draft")
+require(manifest_v2["properties"]["schema_version"]["const"] == "0.2", "network test manifest schema version")
+require(
+    set(manifest_v2["properties"]["test_kind"]["enum"])
+    == {"functional", "fault_injection", "performance_benchmark", "security", "conformance"},
+    "network test kind vocabulary",
+)
+pass_rules = [
+    rule for rule in manifest_v2["allOf"]
+    if rule.get("if", {}).get("properties", {}).get("result", {}).get("properties", {}).get("status", {}).get("const") == "PASS"
+]
+base_pass = next(
+    rule for rule in pass_rules
+    if "test_kind" not in rule.get("if", {}).get("properties", {})
+    and "run_class" not in rule.get("if", {}).get("properties", {})
+)
+performance_pass = next(
+    rule for rule in pass_rules
+    if rule.get("if", {}).get("properties", {}).get("test_kind", {}).get("const") == "performance_benchmark"
+)
+require("traffic_generator" not in base_pass.get("then", {}).get("required", []), "functional PASS does not require a traffic generator")
+require("calibration" not in base_pass.get("then", {}).get("required", []), "functional PASS does not require calibration")
+require(
+    set(performance_pass["then"]["required"]) >= {"traffic_generator", "calibration"},
+    "performance PASS requires traffic generator and calibration",
+)
+require(
+    performance_pass["then"]["properties"]["traffic_generator"]["properties"]["saturated"]["const"] is False,
+    "performance PASS rejects a saturated generator",
+)
+require(
+    performance_pass["then"]["properties"]["calibration"]["properties"]["valid"]["const"] is True,
+    "performance PASS requires valid calibration",
+)
+require(fixture_v2["schema_version"] == "0.2", "v0.2 fixture schema version")
+require(fixture_v2["test_kind"] == "fault_injection", "v0.2 fixture test kind")
+require(fixture_v2["result"]["status"] == "NOT_RUN", "v0.2 fixture must remain NOT_RUN")
+require("traffic_generator" not in fixture_v2 and "calibration" not in fixture_v2, "functional fixture need not contain benchmark-only evidence")
+require(fixture_v2["timestamps"]["started_at"] is None and fixture_v2["timestamps"]["ended_at"] is None, "v0.2 NOT_RUN timestamps")
+require(fixture_v2["evidence"]["raw_data_digest"] is None, "v0.2 NOT_RUN fixture has no raw evidence digest")
+
 topology = (ROOT / "lab/three-router-frr/topology.clab.yml").read_text(encoding="utf-8")
 require(topology.count("kind: frr") == 3, "three FRR nodes in lab topology")
 require(
@@ -76,4 +119,4 @@ for node in ("r1", "r2", "r3"):
     config = ROOT / f"lab/three-router-frr/configs/{node}.frr.conf"
     require(config.is_file(), f"{node} FRR startup config exists")
 
-print("PASS: JSON/TOML schema structure, NOT_RUN fixture and FRR lab topology")
+print("PASS: v0.1/v0.2 manifest structure, test-kind gates, NOT_RUN fixtures and FRR lab topology")

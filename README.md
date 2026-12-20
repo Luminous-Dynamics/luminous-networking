@@ -45,7 +45,8 @@ Product classes should share security, management, configuration and evidence mo
 - crates/netqual — dependency-free Rust qualification gate for benchmark observations.
 - crates/network-contract — typed contract model and fail-closed validation of authority evidence, scope, preconditions and capabilities.
 - schemas/network-change-contract-v0.1.schema.json — initial JSON Schema proposal.
-- schemas/benchmark-run-manifest-v0.1.schema.json — provenance-bound benchmark result envelope.
+- schemas/benchmark-run-manifest-v0.1.schema.json — initial benchmark-only manifest draft, retained for compatibility.
+- schemas/network-test-run-manifest-v0.2.schema.json — canonical evidence envelope for functional, fault-injection, security, conformance and performance tests.
 - lab/three-router-frr/ — Containerlab FRR eBGP triangle and fault-injection scripts (software lab only).
 - docs/PROGRAM_CHARTER.md — goals, scope, differentiation and work packages.
 - docs/ARCHITECTURE.md — system layers, integration boundaries and invariants.
