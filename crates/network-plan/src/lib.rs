@@ -1091,6 +1091,42 @@ mod tests {
     }
 
     #[test]
+    fn rejects_broadcast_address_on_a_slash_thirty_link() {
+        let mut invalid = intent();
+        invalid.links[1].b.address = Ipv4Addr::new(10, 0, 23, 3);
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(
+                &invalid,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
+            Err(CompileError::TopologyInvalid(reason)) if reason.contains("broadcast address")
+        ));
+    }
+
+    #[test]
+    fn accepts_rfc_3021_slash_thirty_one_point_to_point_link() {
+        let mut valid = intent();
+        valid.links[0].a.address = Ipv4Addr::new(10, 0, 12, 0);
+        valid.links[0].a.prefix_len = 31;
+        valid.links[0].b.address = Ipv4Addr::new(10, 0, 12, 1);
+        valid.links[0].b.prefix_len = 31;
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        let compiled = compile(
+            &valid,
+            &contract(),
+            &context(&grant, &assessments, &"e".repeat(64)),
+        )
+        .expect("valid RFC 3021 /31 point-to-point addresses compile");
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("ip address 10.0.12.0/31"));
+    }
+
+    #[test]
     fn mismatched_subnet_is_rejected() {
         let mut invalid = intent();
         invalid.links[0].b.address = Ipv4Addr::new(10, 0, 99, 2);
