@@ -116,8 +116,8 @@ report = ["canonical_digest_mismatch_count", "unexpected_accept_count", "unexpec
 acceptance_invariants = ["zero-canonical-digest-mismatches", "zero-unexpected-accepts", "zero-unexpected-rejects"]
 
 
-# Route-origin and route-leak assurance. This is a future qualification
-# campaign; the current compiler pool filter is not origin authentication.
+# Broader route-origin and leak assurance campaign. The direct-origin compiler
+# slice is implemented, but RPKI and OTC adversarial scenarios remain future tests.
 [profile.bgp_origin_and_leak_assurance]
 class = "software_lab"
 dut_role = "ebgp-policy-boundary"
@@ -127,3 +127,19 @@ minimum_repetitions = 30
 report = ["unexpected_route_accept_count", "unexpected_route_reject_count", "origin_validation_state", "peer_role_negotiation_state", "otc_leak_detection_count", "import_policy_coverage", "export_policy_coverage", "convergence_after_policy_change_ms"]
 acceptance_invariants = ["no-accept-of-invalid-origin", "no-accept-of-unauthorized-prefix", "no-export-without-explicit-policy", "role-mismatch-rejects-session"]
 notes = "RFC 9234 roles apply to normal provider/customer/peer relationships, not complex per-prefix relationships. OTC procedures are for IPv4/IPv6 unicast by default. Only apply RPKI ROA tests where address resources and origin ASNs are eligible; private/internal plans require per-peer authorized-prefix policy instead."
+
+
+# Current FRR software lab: direct-origin route withdrawal, not transit failover.
+[profile.routing_origin_isolation]
+class = "software_lab"
+dut_role = "direct-origin-ebgp-fabric"
+scenario = "single-direct-link-failure-with-explicit-route-withdrawal-and-restoration"
+topology = "three-router-ebgp-triangle"
+fault_allowlist = ["r1/eth1"]
+expected_peer_counts_during_fault = ["r1=1", "r2=1", "r3=2"]
+expected_missing_routes_during_fault = ["r1=192.0.2.2/32", "r2=192.0.2.1/32"]
+expected_direct_routes_after_recovery = ["r1->192.0.2.2 via 10.0.12.2", "r2->192.0.2.1 via 10.0.12.1"]
+minimum_repetitions = 30
+report = ["peer_state", "expected_route_withdrawal_count", "unexpected_route_presence_count", "route_restoration_ms", "cleanup_success"]
+acceptance_invariants = ["all-expected-routes-withdrawn", "no-unexpected-transit-route-installed", "direct-routes-restored", "fault-restoration-succeeds"]
+notes = "Functional software-lab control-plane profile, not forwarding performance. No-transit policy is deliberate; this profile does not claim alternate-path failover."

@@ -85,6 +85,15 @@ require(
     "RFC 9232" in profiles["profile"]["telemetry_overhead"]["methodology"],
     "telemetry profile identifies RFC 9232 framework",
 )
+isolation_profile = profiles["profile"]["routing_origin_isolation"]
+require(
+    isolation_profile["scenario"] == "single-direct-link-failure-with-explicit-route-withdrawal-and-restoration",
+    "routing-origin isolation profile explicitly expects route withdrawal",
+)
+require(
+    "no-transit" in isolation_profile["notes"].lower(),
+    "routing-origin isolation profile does not claim transit failover",
+)
 route_security = profiles["profile"]["bgp_origin_and_leak_assurance"]
 for standard in ("RFC 8212", "RFC 9234", "RFC 9582", "RFC 8893"):
     require(standard in route_security["methodology"], f"route security profile identifies {standard}")

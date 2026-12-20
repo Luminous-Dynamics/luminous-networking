@@ -25,7 +25,7 @@ from typing import Any
 IMAGE_REF = "quay.io/frrouting/frr:containerlab-10.7.1"
 REPOSITORY_URL = "https://github.com/Luminous-Dynamics/luminous-networking"
 TOPOLOGY_NAME = "three-router-ebgp-triangle"
-PROFILE_NAME = "routing_failover"
+PROFILE_NAME = "routing_origin_isolation"
 
 
 def utc_now() -> str:
@@ -335,7 +335,7 @@ def main() -> int:
     if baseline_exit is not None and baseline_exit != 0:
         failures.append("baseline FRR adjacency/route smoke test failed")
     if fault_exit is not None and fault_exit != 0:
-        failures.append("R1/eth1 fault-injection and route-recovery test failed")
+        failures.append("R1/eth1 fault-injection and route-withdrawal/recovery test failed")
     if cleanup_exit is not None and cleanup_exit != 0:
         failures.append("Containerlab cleanup failed")
 
@@ -414,7 +414,7 @@ def main() -> int:
         "topology": {
             "name": TOPOLOGY_NAME,
             "digest": topology_digest,
-            "link_profile": "R1-R2 link interruption; alternate route via R3; restore direct link",
+            "link_profile": "R1-R2 direct-link interruption; two dependent /32 routes withdrawn; direct-origin routes restored; no transit claim",
         },
         "profile": {
             "name": PROFILE_NAME,
