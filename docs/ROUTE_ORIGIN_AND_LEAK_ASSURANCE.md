@@ -42,6 +42,7 @@ Every NCC must explicitly require the following capabilities, and every scoped d
 - bgp-rfc8212-explicit-policy
 - bgp-rfc9234-role-otc
 - bgp-peer-specific-prefix-policy
+- bgp-ingress-max-prefix-force
 
 The compiler refuses to proceed if the NCC omits any of these identifiers or any device assessment is not Satisfied. CI uses synthetic SoftwareLab assessments only. A real deployment must qualify the exact hardware/NOS/FRR/kernel/driver tuple and authenticate the evidence.
 
@@ -60,3 +61,8 @@ The following are not yet proven:
 6. Any RPKI validation is active or qualified.
 
 The current lab is a software-lab route-withdrawal test, not transit failover or hardware qualification. The benchmark campaign remains adversarial: seed unauthorized /32s inside the pool, wrong origin ASNs, missing policy, role mismatches, OTC leaks and invalid/not-found ROA state where eligible. A PASS requires independent observation of actual received and installed routes, not merely a successful configuration render.
+
+
+## Inbound max-prefix accounting
+
+The compiler emits inbound soft-reconfiguration plus a forced maximum-prefix of one on each peer. FRR's force option counts all received prefixes, including those rejected by inbound policy; it requires inbound soft-reconfiguration and retains received updates in memory. This closes a gap where a peer could send a large number of filtered prefixes without reaching an accepted-prefix-only limit, but introduces a measurable Adj-RIB-In memory cost. The hardware-in-loop campaign must measure that cost and test maximum-prefix shutdown behavior. See the FRR 10.7 BGP documentation: https://docs.frrouting.org/en/stable-10.7/bgp.html
