@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import re
-import ipaddress
 import subprocess
 import sys
 from typing import Any
@@ -78,8 +78,6 @@ def parse_next_hops(raw: str) -> dict[tuple[str, str], str]:
             raise argparse.ArgumentTypeError(f"duplicate next-hop expectation for {node}/{prefix}")
         if prefix not in LOOPBACKS.values():
             raise argparse.ArgumentTypeError(f"unknown destination loopback: {prefix}")
-        if key in parsed:
-            raise argparse.ArgumentTypeError(f"duplicate next-hop expectation for {node}/{prefix}")
         try:
             ipaddress.IPv4Address(next_hop)
         except ipaddress.AddressValueError as exc:
@@ -89,7 +87,7 @@ def parse_next_hops(raw: str) -> dict[tuple[str, str], str]:
 
 
 def extract_next_hop(route_output: str) -> str:
-    match = re.search(r"\\bvia\\s+(\\S+)", route_output)
+    match = re.search(r"\bvia\s+(\S+)", route_output)
     if match is None:
         raise ValueError(f"route has no via next hop: {route_output.strip()}")
     return match.group(1)
