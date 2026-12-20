@@ -70,6 +70,7 @@ The current FRR compiler requires all of the following identifiers to be explici
 - bgp-rfc8212-explicit-policy
 - bgp-rfc9234-role-otc
 - bgp-peer-specific-prefix-policy
+- bgp-ingress-max-prefix-force
 
 CI fixtures use synthetic SoftwareLab evidence to test the fail-closed wiring. They do not qualify FRR 10.7.1 on a real device. A deployment needs unexpired, source-authenticated evidence for the exact hardware, board, firmware, NOS, kernel, driver and FRR tuple. RPKI validation is a separate future capability and is not implied by these four identifiers.
 

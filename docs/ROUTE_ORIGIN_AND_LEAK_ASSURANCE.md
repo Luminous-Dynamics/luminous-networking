@@ -43,6 +43,7 @@ Every NCC must explicitly require the following capabilities, and every scoped d
 - bgp-rfc9234-role-otc
 - bgp-peer-specific-prefix-policy
 - bgp-ingress-max-prefix-force
+- bgp-ingress-max-prefix-force
 
 The compiler refuses to proceed if the NCC omits any of these identifiers or any device assessment is not Satisfied. CI uses synthetic SoftwareLab assessments only. A real deployment must qualify the exact hardware/NOS/FRR/kernel/driver tuple and authenticate the evidence.
 

@@ -141,7 +141,7 @@ The pool is only an allocation boundary; it does not prove route origin. A fair 
 
 ## Current security slice: per-peer origin and relationship authorization
 
-The compiler now requires one exact loopback /32 + origin ASN grant per router and an explicit local BGP role at both ends of every link. It emits per-peer inbound route-maps matching both the authorized prefix and expected AS_PATH origin ASN; outbound lists permit only the local router's own /32. Strict BGP Role negotiation, explicit NCC security-capability binding, and one-prefix peer limits are part of the generated configuration.
+The compiler now requires one exact loopback /32 + origin ASN grant per router and an explicit local BGP role at both ends of every link. It emits per-peer inbound route-maps matching both the authorized prefix and expected AS_PATH origin ASN; outbound lists permit only the local router's own /32. Strict BGP Role negotiation, explicit NCC security-capability binding, and forced one-prefix peer limits that count filtered updates are part of the generated configuration.
 
 This is a software implementation slice, not a production security claim. RPKI ROA validation, cryptographic route-origin proofs, runtime FRR parser checks, OTC leak test execution, and RIB/FIB observation remain open. The sample lab uses 192.0.2.0/24 documentation addresses and has no ROA. The direct-origin-only profile withdraws routes on peer loss rather than allowing transit through the third node.
 

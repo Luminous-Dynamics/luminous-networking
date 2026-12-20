@@ -107,7 +107,7 @@ The FRR intent compiler requires explicit, non-overlapping reserved IPv4 loopbac
 
 Each router must have exactly one route-origin authorization binding its own loopback /32 and origin ASN. Each neighbor receives an import route-map that matches the neighbor's exact authorized /32 and expected AS_PATH origin ASN. Outbound policy permits only the local router's own /32. The compiler also emits an explicit BGP Role with strict negotiation and a one-prefix maximum per peer. The initial profile has no transit re-advertisement.
 
-The NCC must explicitly require bgp, bgp-rfc8212-explicit-policy, bgp-rfc9234-role-otc and bgp-peer-specific-prefix-policy. Every capability must be Satisfied on every exact target. The trusted ingestion boundary must hash the complete canonical intent and authenticate authority/capability evidence; the compiler only compares supplied digests. RPKI validation is not implemented.
+The NCC must explicitly require bgp, bgp-rfc8212-explicit-policy, bgp-rfc9234-role-otc, bgp-peer-specific-prefix-policy and bgp-ingress-max-prefix-force. Every capability must be Satisfied on every exact target. The trusted ingestion boundary must hash the complete canonical intent and authenticate authority/capability evidence; the compiler only compares supplied digests. RPKI validation is not implemented.
 
 ## Compiler benchmark protocol
 
