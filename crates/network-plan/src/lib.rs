@@ -18,11 +18,12 @@ use network_contract::{
     validate, NetworkChangeContract, ValidationContext, ValidationReport, ValidationStatus,
 };
 
-const REQUIRED_COMPILER_SECURITY_CAPABILITIES: [&str; 4] = [
+const REQUIRED_COMPILER_SECURITY_CAPABILITIES: [&str; 5] = [
     "bgp",
     "bgp-rfc8212-explicit-policy",
     "bgp-rfc9234-role-otc",
     "bgp-peer-specific-prefix-policy",
+    "bgp-ingress-max-prefix-force",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -813,7 +814,11 @@ fn render_frr(router: &RouterIntent, peers: &[PeerPort]) -> String {
             peer.peer_address, index
         ));
         output.push_str(&format!(
-            " neighbor {} maximum-prefix 1\\n",
+            " neighbor {} soft-reconfiguration inbound\\n",
+            peer.peer_address
+        ));
+        output.push_str(&format!(
+            " neighbor {} maximum-prefix 1 force\\n",
             peer.peer_address
         ));
     }
@@ -1086,6 +1091,7 @@ mod tests {
             "bgp-rfc8212-explicit-policy",
             "bgp-rfc9234-role-otc",
             "bgp-peer-specific-prefix-policy",
+            "bgp-ingress-max-prefix-force",
         ]
         .into_iter()
         .map(|capability_id| CapabilityRequirement {
@@ -1344,7 +1350,10 @@ mod tests {
             .contains("neighbor 10.0.12.2 local-role peer strict-mode"));
         assert!(compiled.devices[0]
             .configuration
-            .contains("neighbor 10.0.12.2 maximum-prefix 1"));
+            .contains("neighbor 10.0.12.2 soft-reconfiguration inbound"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("neighbor 10.0.12.2 maximum-prefix 1 force"));
     }
 
     #[test]

@@ -198,5 +198,14 @@ require(
 for node in ("r1", "r2", "r3"):
     config = ROOT / f"lab/three-router-frr/configs/{node}.frr.conf"
     require(config.is_file(), f"{node} FRR startup config exists")
+    config_text = config.read_text(encoding="utf-8")
+    require(config_text.count("local-role peer strict-mode") == 2, f"{node} configures strict roles on each peer")
+    require(config_text.count("route-map LUMINOUS-IMPORT-") == 4, f"{node} has peer-specific import permit and deny entries")
+    require(config_text.count("ip as-path access-list LUMINOUS-AS-IN-") == 2, f"{node} binds each peer to an origin ASN filter")
+    require(config_text.count("ip prefix-list LUMINOUS-OUT-") == 2, f"{node} exports only its own loopback to each peer")
+    require(config_text.count("soft-reconfiguration inbound") == 2, f"{node} retains inbound updates for forced maximum-prefix accounting")
+    require(config_text.count("maximum-prefix 1 force") == 2, f"{node} bounds all received prefixes, including filtered ones")
+    require("LUMINOUS-FABRIC" not in config_text, f"{node} does not use a pool-wide prefix allowlist")
+    require("no bgp ebgp-requires-policy" not in config_text, f"{node} does not disable eBGP policy safety")
 
 print("PASS: v0.1/v0.2 manifest structure, test-kind gates, NOT_RUN fixtures and FRR lab topology")

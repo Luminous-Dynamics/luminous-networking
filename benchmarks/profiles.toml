@@ -122,9 +122,10 @@ acceptance_invariants = ["zero-canonical-digest-mismatches", "zero-unexpected-ac
 class = "software_lab"
 dut_role = "ebgp-policy-boundary"
 methodology = "RFC 8212 default-reject policy; RFC 9234 BGP Roles and OTC; RFC 9582 ROA profile; RFC 8893 export origin validation"
+required_capabilities = ["bgp", "bgp-rfc8212-explicit-policy", "bgp-rfc9234-role-otc", "bgp-peer-specific-prefix-policy", "bgp-ingress-max-prefix-force"]
 scenarios = ["missing-import-policy", "missing-export-policy", "valid-roa", "invalid-roa", "not-found-roa", "roa-max-length-violation", "wrong-origin-as", "unauthorized-pool-prefix", "peer-role-mismatch-strict-mode", "role-absent-compatibility-mode", "complex-peer-uses-prefix-policy", "otc-customer-ingress-leak", "otc-peer-ingress-wrong-origin", "otc-provider-export-block", "unauthorized-export"]
 minimum_repetitions = 30
-report = ["unexpected_route_accept_count", "unexpected_route_reject_count", "origin_validation_state", "peer_role_negotiation_state", "otc_leak_detection_count", "import_policy_coverage", "export_policy_coverage", "convergence_after_policy_change_ms"]
+report = ["unexpected_route_accept_count", "unexpected_route_reject_count", "origin_validation_state", "peer_role_negotiation_state", "otc_leak_detection_count", "import_policy_coverage", "export_policy_coverage", "convergence_after_policy_change_ms", "adj_rib_in_memory_bytes"]
 acceptance_invariants = ["no-accept-of-invalid-origin", "no-accept-of-unauthorized-prefix", "no-export-without-explicit-policy", "role-mismatch-rejects-session"]
 notes = "RFC 9234 roles apply to normal provider/customer/peer relationships, not complex per-prefix relationships. OTC procedures are for IPv4/IPv6 unicast by default. Only apply RPKI ROA tests where address resources and origin ASNs are eligible; private/internal plans require per-peer authorized-prefix policy instead."
 

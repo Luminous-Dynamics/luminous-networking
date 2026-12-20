@@ -123,6 +123,7 @@ fn build_case(
         "bgp-rfc8212-explicit-policy",
         "bgp-rfc9234-role-otc",
         "bgp-peer-specific-prefix-policy",
+        "bgp-ingress-max-prefix-force",
     ]
     .into_iter()
     .map(|capability_id| CapabilityRequirement {
