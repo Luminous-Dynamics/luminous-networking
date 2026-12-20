@@ -1,0 +1,879 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Luminous-Dynamics/luminous-networking/blob/main/schemas/network-test-run-manifest-v0.2.schema.json",
+  "title": "Luminous Network Test Run Manifest",
+  "description": "Evidence envelope for functional, fault-injection, security, conformance and performance tests.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "test_kind",
+    "run_class",
+    "source",
+    "target",
+    "topology",
+    "profile",
+    "measurement",
+    "timestamps",
+    "result",
+    "evidence"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.2"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "test_kind": {
+      "enum": [
+        "functional",
+        "fault_injection",
+        "performance_benchmark",
+        "security",
+        "conformance"
+      ]
+    },
+    "run_class": {
+      "enum": [
+        "simulation",
+        "software_lab",
+        "hardware_in_loop",
+        "physical_deployment"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "revision",
+        "worktree_clean"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "format": "uri"
+        },
+        "revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Fa-f0-9]{40}([A-Fa-f0-9]{24})?$"
+        },
+        "worktree_clean": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dut_id",
+        "vendor",
+        "model",
+        "hardware_revision",
+        "asic_or_nic",
+        "firmware_version",
+        "firmware_digest",
+        "nos_version",
+        "kernel_version",
+        "driver_version",
+        "image_ref",
+        "image_digest",
+        "configuration_digest"
+      ],
+      "properties": {
+        "dut_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "vendor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hardware_revision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "asic_or_nic": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "firmware_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "firmware_digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha256"
+            }
+          ]
+        },
+        "nos_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kernel_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "driver_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "image_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "image_digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/oci_digest"
+            }
+          ]
+        },
+        "configuration_digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha256"
+            }
+          ]
+        }
+      }
+    },
+    "topology": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "digest",
+        "link_profile"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha256"
+            }
+          ]
+        },
+        "link_profile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "digest"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha256"
+            }
+          ]
+        }
+      }
+    },
+    "traffic_generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "version",
+        "build_digest",
+        "host_id",
+        "saturated"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "build_digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha256"
+            }
+          ]
+        },
+        "host_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "saturated": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valid",
+        "clock_sync",
+        "clock_offset_ns",
+        "record_digest"
+      ],
+      "properties": {
+        "valid": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "clock_sync": {
+          "enum": [
+            "synchronized",
+            "unsynchronized",
+            "unverified",
+            "not_applicable"
+          ]
+        },
+        "clock_offset_ns": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "record_digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha256"
+            }
+          ]
+        }
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "duration_seconds",
+        "samples",
+        "tx_frames",
+        "rx_frames",
+        "goodput_bps",
+        "loss_ppm",
+        "p50_latency_ns",
+        "p99_latency_ns",
+        "p999_latency_ns",
+        "watts",
+        "metrics",
+        "raw_artifacts"
+      ],
+      "properties": {
+        "duration_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "samples": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "tx_frames": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "rx_frames": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "goodput_bps": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "loss_ppm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "p50_latency_ns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "p99_latency_ns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "p999_latency_ns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "watts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "value",
+              "unit"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "number"
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sample_count": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "raw_artifacts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "timestamps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "created_at",
+        "started_at",
+        "ended_at"
+      ],
+      "properties": {
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reasons"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "INCONCLUSIVE",
+            "NOT_RUN"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "raw_data_digest",
+        "analysis_digest",
+        "receipt_digest"
+      ],
+      "properties": {
+        "raw_data_digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha256"
+            }
+          ]
+        },
+        "analysis_digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha256"
+            }
+          ]
+        },
+        "receipt_digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sha256"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "properties": {
+              "status": {
+                "const": "PASS"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "source": {
+            "properties": {
+              "revision": {
+                "type": "string"
+              },
+              "worktree_clean": {
+                "const": true
+              }
+            }
+          },
+          "target": {
+            "properties": {
+              "configuration_digest": {
+                "$ref": "#/$defs/sha256"
+              }
+            }
+          },
+          "measurement": {
+            "properties": {
+              "raw_artifacts": {
+                "minItems": 1
+              }
+            }
+          },
+          "evidence": {
+            "properties": {
+              "raw_data_digest": {
+                "$ref": "#/$defs/sha256"
+              },
+              "analysis_digest": {
+                "$ref": "#/$defs/sha256"
+              },
+              "receipt_digest": {
+                "$ref": "#/$defs/sha256"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "properties": {
+              "status": {
+                "const": "PASS"
+              }
+            }
+          },
+          "test_kind": {
+            "const": "performance_benchmark"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "traffic_generator",
+          "calibration"
+        ],
+        "properties": {
+          "run_class": {
+            "enum": [
+              "software_lab",
+              "hardware_in_loop",
+              "physical_deployment"
+            ]
+          },
+          "traffic_generator": {
+            "properties": {
+              "saturated": {
+                "const": false
+              }
+            }
+          },
+          "calibration": {
+            "properties": {
+              "valid": {
+                "const": true
+              },
+              "clock_sync": {
+                "const": "synchronized"
+              },
+              "record_digest": {
+                "$ref": "#/$defs/sha256"
+              }
+            }
+          },
+          "measurement": {
+            "required": [
+              "duration_seconds",
+              "samples",
+              "tx_frames",
+              "rx_frames"
+            ],
+            "properties": {
+              "duration_seconds": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "samples": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "tx_frames": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "rx_frames": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "goodput_bps": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "p99_latency_ns": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "watts": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "properties": {
+              "status": {
+                "const": "PASS"
+              }
+            }
+          },
+          "run_class": {
+            "const": "software_lab"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "target": {
+            "properties": {
+              "image_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "image_digest": {
+                "$ref": "#/$defs/oci_digest"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "properties": {
+              "status": {
+                "const": "PASS"
+              }
+            }
+          },
+          "run_class": {
+            "enum": [
+              "hardware_in_loop",
+              "physical_deployment"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "target": {
+            "required": [
+              "vendor",
+              "model",
+              "hardware_revision",
+              "firmware_version",
+              "nos_version"
+            ],
+            "properties": {
+              "vendor": {
+                "type": "string",
+                "minLength": 1
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1
+              },
+              "hardware_revision": {
+                "type": "string",
+                "minLength": 1
+              },
+              "firmware_version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "nos_version": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "FAIL",
+                  "INCONCLUSIVE",
+                  "NOT_RUN"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "properties": {
+              "reasons": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "properties": {
+              "status": {
+                "const": "NOT_RUN"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "timestamps": {
+            "properties": {
+              "started_at": {
+                "type": "null"
+              },
+              "ended_at": {
+                "type": "null"
+              }
+            }
+          },
+          "measurement": {
+            "properties": {
+              "raw_artifacts": {
+                "maxItems": 0
+              }
+            }
+          },
+          "evidence": {
+            "properties": {
+              "raw_data_digest": {
+                "type": "null"
+              },
+              "analysis_digest": {
+                "type": "null"
+              },
+              "receipt_digest": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "oci_digest": {
+      "type": "string",
+      "pattern": "^sha256:[A-Fa-f0-9]{64}$"
+    }
+  }
+}
