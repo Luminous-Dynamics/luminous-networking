@@ -67,3 +67,8 @@ The current lab is a software-lab route-withdrawal test, not transit failover or
 ## Inbound max-prefix accounting
 
 The compiler emits inbound soft-reconfiguration plus a forced maximum-prefix of one on each peer. FRR's force option counts all received prefixes, including those rejected by inbound policy; it requires inbound soft-reconfiguration and retains received updates in memory. This closes a gap where a peer could send a large number of filtered prefixes without reaching an accepted-prefix-only limit, but introduces a measurable Adj-RIB-In memory cost. The hardware-in-loop campaign must measure that cost and test maximum-prefix shutdown behavior. See the FRR 10.7 BGP documentation: https://docs.frrouting.org/en/stable-10.7/bgp.html
+
+
+## Native parser correction
+
+The first native FRR parser attempt rejected the initial `ip as-path access-list` spelling. FRR 10.7 documents the correct command as `bgp as-path access-list WORD permit|deny LINE`. The compiler and all three startup configurations now use that BGP command form. This is why parser validation is kept as a separate CI gate rather than assuming that plausible-looking configuration text is valid FRR syntax. See https://docs.frrouting.org/en/stable-10.7/bgp.html

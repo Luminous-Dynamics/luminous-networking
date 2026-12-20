@@ -4,15 +4,15 @@ topology:
   nodes:
     r1:
       kind: frr
-      image: quay.io/frrouting/frr:containerlab-10.7.1
+      image: quay.io/frrouting/frr@sha256:f7d98e4faa24333c1fdb638f72678111de07a7aef90566132655dbadceca86c7
       startup-config: configs/r1.frr.conf
     r2:
       kind: frr
-      image: quay.io/frrouting/frr:containerlab-10.7.1
+      image: quay.io/frrouting/frr@sha256:f7d98e4faa24333c1fdb638f72678111de07a7aef90566132655dbadceca86c7
       startup-config: configs/r2.frr.conf
     r3:
       kind: frr
-      image: quay.io/frrouting/frr:containerlab-10.7.1
+      image: quay.io/frrouting/frr@sha256:f7d98e4faa24333c1fdb638f72678111de07a7aef90566132655dbadceca86c7
       startup-config: configs/r3.frr.conf
 
   links:

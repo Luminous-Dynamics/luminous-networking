@@ -1,0 +1,8 @@
+# Immutable OCI reference for the direct-origin FRR software lab.
+# Resolved from Docker Engine RepoDigests after pulling the 10.7.1 Containerlab image.
+image_repository = "quay.io/frrouting/frr"
+source_tag = "containerlab-10.7.1"
+frr_version = "10.7.1"
+digest = "sha256:f7d98e4faa24333c1fdb638f72678111de07a7aef90566132655dbadceca86c7"
+image_ref = "quay.io/frrouting/frr@sha256:f7d98e4faa24333c1fdb638f72678111de07a7aef90566132655dbadceca86c7"
+resolved_from_workflow_run = "https://github.com/Luminous-Dynamics/luminous-networking/actions/runs/50658651733"

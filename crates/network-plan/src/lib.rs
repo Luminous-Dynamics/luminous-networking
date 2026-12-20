@@ -770,7 +770,7 @@ fn render_frr(router: &RouterIntent, peers: &[PeerPort]) -> String {
             index, peer.peer_origin_prefix
         ));
         output.push_str(&format!(
-            "ip as-path access-list LUMINOUS-AS-IN-{:03} permit _{}$\\n",
+            "bgp as-path access-list LUMINOUS-AS-IN-{:03} permit _{}$\\n",
             index, peer.peer_origin_asn
         ));
         output.push_str(&format!(
@@ -1339,7 +1339,7 @@ mod tests {
             .contains("ip prefix-list LUMINOUS-PFX-IN-000 seq 10 permit 192.0.2.2/32"));
         assert!(compiled.devices[0]
             .configuration
-            .contains("ip as-path access-list LUMINOUS-AS-IN-000 permit _65002$"));
+            .contains("bgp as-path access-list LUMINOUS-AS-IN-000 permit _65002$"));
         assert!(compiled.devices[0]
             .configuration
             .contains(" match as-path LUMINOUS-AS-IN-000"));

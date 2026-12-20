@@ -192,7 +192,7 @@ require(fixture_v2["evidence"]["raw_data_digest"] is None, "v0.2 NOT_RUN fixture
 topology = (ROOT / "lab/three-router-frr/topology.clab.yml").read_text(encoding="utf-8")
 require(topology.count("kind: frr") == 3, "three FRR nodes in lab topology")
 require(
-    topology.count("quay.io/frrouting/frr:containerlab-10.7.1") == 3,
+    topology.count("quay.io/frrouting/frr@sha256:f7d98e4faa24333c1fdb638f72678111de07a7aef90566132655dbadceca86c7") == 3,
     "FRR image pinned to explicit release tag",
 )
 for node in ("r1", "r2", "r3"):
@@ -212,7 +212,7 @@ for node in ("r1", "r2", "r3"):
         len(re.findall(r"^ neighbor \S+ route-map LUMINOUS-IMPORT-\d{3} in$", config_text, re.MULTILINE)) == 2,
         f"{node} attaches two per-peer import route maps",
     )
-    require(config_text.count("ip as-path access-list LUMINOUS-AS-IN-") == 2, f"{node} binds each peer to an origin ASN filter")
+    require(config_text.count("bgp as-path access-list LUMINOUS-AS-IN-") == 2, f"{node} binds each peer to an origin ASN filter")
     require(config_text.count("ip prefix-list LUMINOUS-OUT-") == 2, f"{node} exports only its own loopback to each peer")
     require(config_text.count("soft-reconfiguration inbound") == 2, f"{node} retains inbound updates for forced maximum-prefix accounting")
     require(config_text.count("maximum-prefix 1 force") == 2, f"{node} bounds all received prefixes, including filtered ones")

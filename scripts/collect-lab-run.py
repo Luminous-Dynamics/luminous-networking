@@ -22,7 +22,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-IMAGE_REF = "quay.io/frrouting/frr:containerlab-10.7.1"
+IMAGE_REF = "quay.io/frrouting/frr@sha256:f7d98e4faa24333c1fdb638f72678111de07a7aef90566132655dbadceca86c7"
 REPOSITORY_URL = "https://github.com/Luminous-Dynamics/luminous-networking"
 TOPOLOGY_NAME = "three-router-ebgp-triangle"
 PROFILE_NAME = "routing_origin_isolation"
