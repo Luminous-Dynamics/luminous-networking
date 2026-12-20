@@ -961,7 +961,7 @@ mod tests {
                     b: LinkEndpoint {
                         device_id: "router-c".into(),
                         interface: "eth1".into(),
-                        address: Ipv4Addr::new(10, 0, 23, 3),
+                        address: Ipv4Addr::new(10, 0, 23, 2),
                         prefix_len: 30,
                     },
                 },
@@ -969,7 +969,7 @@ mod tests {
                     a: LinkEndpoint {
                         device_id: "router-c".into(),
                         interface: "eth2".into(),
-                        address: Ipv4Addr::new(10, 0, 31, 3),
+                        address: Ipv4Addr::new(10, 0, 31, 2),
                         prefix_len: 30,
                     },
                     b: LinkEndpoint {

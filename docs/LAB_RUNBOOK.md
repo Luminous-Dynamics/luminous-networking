@@ -73,3 +73,12 @@ The collector writes under `artifacts/lab-runs/<run-id>/`:
 - a v0.2 fault-injection manifest.
 
 The receipt is an unkeyed SHA-256 integrity digest, not a digital signature or proof that a source device told the truth. A trusted evidence collector must independently verify the provenance of image metadata and raw outputs. The collector does not measure throughput, latency, power or physical hardware behavior.
+
+
+## Addressing correction
+
+The original draft used 10.0.23.3 and 10.0.31.3 as endpoint addresses on /30s. Both are broadcast addresses for their respective subnets. The topology and startup configurations now use valid hosts:
+- R2–R3: 10.0.23.1 and 10.0.23.2
+- R3–R1: 10.0.31.2 and 10.0.31.1
+
+The lab configurations now use explicit prefix lists for permitted fabric loopbacks rather than disabling FRR's eBGP policy safeguard. The failover smoke test asserts the corrected alternate next hops. This correction is software/configuration validation only; live convergence remains NOT RUN until the container lab is executed.
