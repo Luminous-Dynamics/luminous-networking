@@ -851,7 +851,7 @@ mod tests {
                     observed_at_unix: Some(100),
                     expires_at_unix: Some(10_000),
                 };
-                assess(&device_target, &[requirement.clone()], &[record], 200)
+                assess(&device_target, std::slice::from_ref(&requirement), &[record], 200)
             })
             .collect()
     }
