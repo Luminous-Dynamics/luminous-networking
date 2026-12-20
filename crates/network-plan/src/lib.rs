@@ -599,10 +599,16 @@ fn validate_topology(
             .insert(router_a.device_id.as_str());
 
         let origin_a = route_origins.get(&router_a.device_id).ok_or_else(|| {
-            CompileError::IntentInvalid(format!("route-origin authorization missing for {}", router_a.device_id))
+            CompileError::IntentInvalid(format!(
+                "route-origin authorization missing for {}",
+                router_a.device_id
+            ))
         })?;
         let origin_b = route_origins.get(&router_b.device_id).ok_or_else(|| {
-            CompileError::IntentInvalid(format!("route-origin authorization missing for {}", router_b.device_id))
+            CompileError::IntentInvalid(format!(
+                "route-origin authorization missing for {}",
+                router_b.device_id
+            ))
         })?;
         peer_ports
             .entry(router_a.device_id.clone())
@@ -656,8 +662,10 @@ fn validate_topology(
                 router.device_id
             )));
         };
-        let unique_peer_devices: BTreeSet<&str> =
-            peers.iter().map(|peer| peer.peer_device_id.as_str()).collect();
+        let unique_peer_devices: BTreeSet<&str> = peers
+            .iter()
+            .map(|peer| peer.peer_device_id.as_str())
+            .collect();
         if unique_peer_devices.len() != peers.len() {
             return Err(CompileError::TopologyInvalid(format!(
                 "router {} has duplicate BGP peers; the initial compiler supports one session per peer device",
@@ -729,12 +737,18 @@ fn render_frr(router: &RouterIntent, peers: &[PeerPort]) -> String {
 
     let mut ordered_peers = peers.to_vec();
     ordered_peers.sort_by(|left, right| {
-        (&left.interface, &left.peer_device_id, left.peer_address)
-            .cmp(&(&right.interface, &right.peer_device_id, right.peer_address))
+        (&left.interface, &left.peer_device_id, left.peer_address).cmp(&(
+            &right.interface,
+            &right.peer_device_id,
+            right.peer_address,
+        ))
     });
     for peer in &ordered_peers {
         output.push_str(&format!("interface {}\n", peer.interface));
-        output.push_str(&format!(" ip address {}/{}\n", peer.local_address, peer.prefix_len));
+        output.push_str(&format!(
+            " ip address {}/{}\n",
+            peer.local_address, peer.prefix_len
+        ));
         output.push_str(" no shutdown\n");
         output.push_str("!\n");
     }
@@ -754,10 +768,14 @@ fn render_frr(router: &RouterIntent, peers: &[PeerPort]) -> String {
     output.push_str(&format!("router bgp {}\n", router.autonomous_system));
     output.push_str(&format!(" bgp router-id {}\n", router.router_id));
     for peer in &ordered_peers {
-        output.push_str(&format!(" neighbor {} remote-as {}\n", peer.peer_address, peer.peer_asn));
+        output.push_str(&format!(
+            " neighbor {} remote-as {}\n",
+            peer.peer_address, peer.peer_asn
+        ));
         output.push_str(&format!(
             " neighbor {} local-role {} strict-mode\n",
-            peer.peer_address, peer.local_role.as_frr()
+            peer.peer_address,
+            peer.local_role.as_frr()
         ));
     }
     output.push_str(" address-family ipv4 unicast\n");
@@ -772,7 +790,10 @@ fn render_frr(router: &RouterIntent, peers: &[PeerPort]) -> String {
             "  neighbor {} prefix-list LUMINOUS-OUT-{:03} out\n",
             peer.peer_address, index
         ));
-        output.push_str(&format!("  neighbor {} maximum-prefix 1\n", peer.peer_address));
+        output.push_str(&format!(
+            "  neighbor {} maximum-prefix 1\n",
+            peer.peer_address
+        ));
     }
     output.push_str(" exit-address-family\n");
     output.push_str("!\n");
@@ -1145,9 +1166,24 @@ mod tests {
                 prefix_len: 24,
             }],
             route_origins: vec![
-                RouteOriginAuthorization { device_id: "router-a".into(), prefix: Ipv4Addr::new(192, 0, 2, 1), prefix_len: 32, origin_asn: 65001 },
-                RouteOriginAuthorization { device_id: "router-b".into(), prefix: Ipv4Addr::new(192, 0, 2, 2), prefix_len: 32, origin_asn: 65002 },
-                RouteOriginAuthorization { device_id: "router-c".into(), prefix: Ipv4Addr::new(192, 0, 2, 3), prefix_len: 32, origin_asn: 65003 },
+                RouteOriginAuthorization {
+                    device_id: "router-a".into(),
+                    prefix: Ipv4Addr::new(192, 0, 2, 1),
+                    prefix_len: 32,
+                    origin_asn: 65001,
+                },
+                RouteOriginAuthorization {
+                    device_id: "router-b".into(),
+                    prefix: Ipv4Addr::new(192, 0, 2, 2),
+                    prefix_len: 32,
+                    origin_asn: 65002,
+                },
+                RouteOriginAuthorization {
+                    device_id: "router-c".into(),
+                    prefix: Ipv4Addr::new(192, 0, 2, 3),
+                    prefix_len: 32,
+                    origin_asn: 65003,
+                },
             ],
             routers: vec![
                 RouterIntent {
@@ -1246,12 +1282,24 @@ mod tests {
         assert!(compiled.devices[0]
             .configuration
             .contains("neighbor 10.0.31.2 remote-as 65003"));
-        assert!(compiled.devices[0].configuration.contains("neighbor 10.0.12.2 prefix-list LUMINOUS-IN-000 in"));
-        assert!(compiled.devices[0].configuration.contains("neighbor 10.0.12.2 prefix-list LUMINOUS-OUT-000 out"));
-        assert!(compiled.devices[0].configuration.contains("ip prefix-list LUMINOUS-IN-000 seq 10 permit 192.0.2.2/32"));
-        assert!(compiled.devices[0].configuration.contains("ip prefix-list LUMINOUS-OUT-000 seq 10 permit 192.0.2.1/32"));
-        assert!(compiled.devices[0].configuration.contains("neighbor 10.0.12.2 local-role peer strict-mode"));
-        assert!(compiled.devices[0].configuration.contains("neighbor 10.0.12.2 maximum-prefix 1"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-IN-000 in"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-OUT-000 out"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("ip prefix-list LUMINOUS-IN-000 seq 10 permit 192.0.2.2/32"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("ip prefix-list LUMINOUS-OUT-000 seq 10 permit 192.0.2.1/32"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("neighbor 10.0.12.2 local-role peer strict-mode"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("neighbor 10.0.12.2 maximum-prefix 1"));
     }
 
     #[test]
@@ -1395,7 +1443,11 @@ mod tests {
         let grant = authority();
         let assessments = assessments(CapabilityStatus::Verified);
         assert!(matches!(
-            compile(&invalid, &contract(), &context(&grant, &assessments, &"e".repeat(64))),
+            compile(
+                &invalid,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
             Err(CompileError::IntentInvalid(reason)) if reason.contains("exactly bind its loopback /32")
         ));
     }
