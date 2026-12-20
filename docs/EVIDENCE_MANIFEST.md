@@ -46,3 +46,12 @@ When a functional test makes a time-based claim, include the relevant clock sour
 ## Limitations
 
 The schema does not verify signatures, hash content, calibrate hardware, authenticate a traffic generator or prove physical topology. The collection and verification pipeline must do that separately.
+
+
+## FRR software-lab collector
+
+`scripts/collect-lab-run.py --execute` produces a v0.2 `fault_injection/software_lab` manifest after a baseline smoke test, an R1/eth1 link interruption with alternate-path assertions, restoration, and cleanup. The collector refuses to adopt or destroy an already-running lab with the same name.
+
+It binds the exact Git revision, worktree state, OCI image digest, topology/config/profile digests, raw command outputs and canonical analysis. The receipt digest is computed with its own field set to null; it is an unkeyed content-integrity receipt, not a signature.
+
+The collector records only functional observations and command exit codes. It is not a traffic generator, performance benchmark or hardware qualification tool.

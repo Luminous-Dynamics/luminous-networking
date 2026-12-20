@@ -54,3 +54,22 @@ The Python lab checker has offline unit tests for peer-count parsing, duplicate 
 
 
 Use the v0.2 manifest for new lab results. The FRR triangle is a functional/fault-injection test, not a performance benchmark, so its successful execution must not be forced to supply a traffic-generator or latency-calibration record. The sample fixture remains NOT_RUN until an actual lab run is captured.
+
+
+## Evidence collection
+
+The opt-in collector is `scripts/collect-lab-run.py`. It requires an explicit `--execute` flag, Docker and Containerlab. It refuses to proceed if a lab with the same Containerlab name already exists, deploys only the named FRR triangle, runs baseline and R1/eth1 failover/recovery checks, and attempts cleanup in a `finally` path.
+
+Example from a clean checkout:
+
+    python3 scripts/collect-lab-run.py --execute
+
+The collector writes under `artifacts/lab-runs/<run-id>/`:
+- command stdout/stderr and exit codes,
+- exact Git revision and worktree status,
+- resolved OCI image digest,
+- topology/configuration/profile digests,
+- raw-data digest, analysis digest and canonical receipt digest,
+- a v0.2 fault-injection manifest.
+
+The receipt is an unkeyed SHA-256 integrity digest, not a digital signature or proof that a source device told the truth. A trusted evidence collector must independently verify the provenance of image metadata and raw outputs. The collector does not measure throughput, latency, power or physical hardware behavior.

@@ -11,3 +11,5 @@
 *.log
 *.swp
 .DS_Store
+
+/artifacts/lab-runs/

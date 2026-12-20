@@ -57,7 +57,7 @@ jobs:
 
       - name: Check lab harness syntax and negative controls
         run: |
-          python3 -m py_compile scripts/lab-smoke.py scripts/validate-specs.py tests/test_lab_smoke.py
+          python3 -m py_compile scripts/lab-smoke.py scripts/validate-specs.py scripts/validate-json-schemas.py scripts/collect-lab-run.py tests/test_lab_smoke.py tests/test_run_collector.py
           python3 -m unittest discover -s tests -p 'test_*.py' -v
           bash -n scripts/lab-up.sh scripts/lab-down.sh scripts/lab-fault-link.sh
 
