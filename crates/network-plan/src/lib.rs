@@ -19,6 +19,13 @@ use network_contract::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+const REQUIRED_COMPILER_SECURITY_CAPABILITIES: [&str; 4] = [
+    "bgp",
+    "bgp-rfc8212-explicit-policy",
+    "bgp-rfc9234-role-otc",
+    "bgp-peer-specific-prefix-policy",
+];
+
 pub struct NetworkIntent {
     pub intent_id: String,
     pub intent_type: String,
@@ -908,6 +915,18 @@ pub fn compile(
     }
 
     validate_identifiers(intent, contract)?;
+    for required in REQUIRED_COMPILER_SECURITY_CAPABILITIES {
+        if !contract
+            .preconditions
+            .required_capabilities
+            .iter()
+            .any(|capability| capability == required)
+        {
+            return Err(CompileError::CapabilityUnavailable(format!(
+                "Network Change Contract does not bind mandatory compiler security capability: {required}"
+            )));
+        }
+    }
     let route_origins = validate_origin_authorizations(intent)?;
     let peer_ports = validate_topology(intent, &route_origins)?;
     let assessments = context.capability_assessments.ok_or_else(|| {
@@ -1346,6 +1365,26 @@ mod tests {
                 status: ValidationStatus::Inconclusive,
                 ..
             }
+        ));
+    }
+
+    #[test]
+    fn contract_must_bind_all_compiler_security_capabilities() {
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        let mut incomplete_contract = contract();
+        incomplete_contract
+            .preconditions
+            .required_capabilities
+            .retain(|capability| capability != "bgp-rfc9234-role-otc");
+        assert!(matches!(
+            compile(
+                &intent(),
+                &incomplete_contract,
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
+            Err(CompileError::CapabilityUnavailable(reason))
+                if reason.contains("mandatory compiler security capability")
         ));
     }
 
