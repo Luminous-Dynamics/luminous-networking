@@ -20,18 +20,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Check out the exact revision under test
-        uses: actions/checkout@v4
+      - name: Check out event ref history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.ref }}
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify checkout identity and install toolchain
+      - name: Select and verify exact event revision
         shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          expected='${{ github.event.pull_request.head.sha || github.sha }}'
+          git cat-file -e "${EXPECTED_SHA}^{commit}"
+          git checkout --detach "$EXPECTED_SHA"
           actual="$(git rev-parse HEAD)"
-          test "$actual" = "$expected"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Testing exact revision: $actual"
+
+      - name: Install stable Rust toolchain
+        run: |
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
 
