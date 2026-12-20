@@ -1415,15 +1415,18 @@ mod tests {
                 .preconditions
                 .required_capabilities
                 .retain(|capability| capability != required);
-            assert!(matches!(
-                compile(
-                    &intent(),
-                    &incomplete_contract,
-                    &context(&grant, &assessments, &"e".repeat(64))
+            assert!(
+                matches!(
+                    compile(
+                        &intent(),
+                        &incomplete_contract,
+                        &context(&grant, &assessments, &"e".repeat(64))
+                    ),
+                    Err(CompileError::CapabilityUnavailable(reason))
+                        if reason.contains("mandatory compiler security capability")
                 ),
-                Err(CompileError::CapabilityUnavailable(reason))
-                    if reason.contains("mandatory compiler security capability")
-            ), "omitting {required} must block compilation");
+                "omitting {required} must block compilation"
+            );
         }
     }
 
