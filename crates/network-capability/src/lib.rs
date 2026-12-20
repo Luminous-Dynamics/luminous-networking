@@ -147,18 +147,14 @@ fn verified_evidence_level(
     if observed_at > now_unix {
         return Err("evidence observation time is in the future");
     }
-    let expires_at = record
-        .expires_at_unix
-        .ok_or("evidence expiry is missing")?;
+    let expires_at = record.expires_at_unix.ok_or("evidence expiry is missing")?;
     if expires_at <= observed_at {
         return Err("evidence expiry does not follow observation time");
     }
     if expires_at <= now_unix {
         return Err("evidence has expired");
     }
-    record
-        .evidence_level
-        .ok_or("evidence level is missing")
+    record.evidence_level.ok_or("evidence level is missing")
 }
 
 /// Resolve required capabilities against an exact hardware/software tuple.
@@ -272,14 +268,17 @@ pub fn assess(
                     Ok(_) => CapabilityFinding {
                         capability_id: requirement.capability_id.clone(),
                         outcome: FindingOutcome::Unsupported,
-                        reason: "current evidence establishes that the target lacks this capability".into(),
+                        reason:
+                            "current evidence establishes that the target lacks this capability"
+                                .into(),
                     },
                 }
             }
             CapabilityStatus::Advertised => CapabilityFinding {
                 capability_id: requirement.capability_id.clone(),
                 outcome: FindingOutcome::Inconclusive,
-                reason: "vendor or upstream documentation claim is not qualification evidence".into(),
+                reason: "vendor or upstream documentation claim is not qualification evidence"
+                    .into(),
             },
             CapabilityStatus::Experimental => CapabilityFinding {
                 capability_id: requirement.capability_id.clone(),
@@ -421,7 +420,9 @@ mod tests {
             200,
         );
         assert_eq!(assessment.outcome, AssessmentOutcome::Inconclusive);
-        assert!(assessment.findings[0].reason.contains("different target tuple"));
+        assert!(assessment.findings[0]
+            .reason
+            .contains("different target tuple"));
     }
 
     #[test]
