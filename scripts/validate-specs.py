@@ -85,6 +85,42 @@ require(
     "RFC 9232" in profiles["profile"]["telemetry_overhead"]["methodology"],
     "telemetry profile identifies RFC 9232 framework",
 )
+scale_profile = profiles["profile"]["intent_compile_scaling"]
+require(
+    scale_profile["router_counts"] == [3, 10, 100, 1000],
+    "intent compiler scaling baseline sizes",
+)
+require(
+    scale_profile["stretch_router_counts"] == [5000, 10000],
+    "intent compiler stretch sizes are explicitly separated",
+)
+require(
+    scale_profile["minimum_repetitions"] == 30,
+    "intent compiler scaling repetition count",
+)
+require(
+    "compile_latency_p99_ns" in scale_profile["report"]
+    and "canonical_plan_bytes" in scale_profile["report"],
+    "intent compiler scaling records latency and output growth",
+)
+determinism_profile = profiles["profile"]["intent_compile_determinism"]
+require(
+    determinism_profile["minimum_repetitions"] == 1000,
+    "intent compiler determinism repetition count",
+)
+require(
+    "reverse-loopback-pool-order" in determinism_profile["equivalent_input_mutations"],
+    "loopback pool order is a metamorphic compiler input",
+)
+require(
+    set(determinism_profile["acceptance_invariants"])
+    == {
+        "zero-canonical-digest-mismatches",
+        "zero-unexpected-accepts",
+        "zero-unexpected-rejects",
+    },
+    "compiler determinism acceptance invariants",
+)
 
 require(manifest_v2.get("$schema") == draft, "network test manifest v0.2 schema draft")
 require(manifest_v2["properties"]["schema_version"]["const"] == "0.2", "network test manifest schema version")

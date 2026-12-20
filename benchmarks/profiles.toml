@@ -90,3 +90,27 @@ telemetry_modes = ["disabled", "periodic", "on-change", "streaming"]
 offered_load_percent = [10, 50, 80, 95]
 minimum_duration_seconds = 600
 report = ["telemetry_export_delay_ms", "telemetry_sample_loss_ppm", "forwarding_goodput_bps", "forwarding_p99_latency_ns", "queue_drops", "device_cpu_percent", "telemetry_bandwidth_bps", "watts"]
+
+
+# Deterministic software compiler scale campaign. These are measurement
+# profiles, not support promises or measured performance claims.
+[profile.intent_compile_scaling]
+class = "software_lab"
+dut_role = "network-intent-compiler"
+methodology = "synthetic connected IPv4 ring; repeated real network-plan compile; dependency-free harness"
+router_counts = [3, 10, 100, 1000]
+stretch_router_counts = [5000, 10000]
+minimum_repetitions = 30
+report = ["compile_latency_p50_ns", "compile_latency_p95_ns", "compile_latency_p99_ns", "process_peak_rss_bytes", "canonical_plan_bytes", "devices_compiled_per_second", "router_count", "link_count", "loopback_pool_count"]
+timed_phase = "end_to_end_compile_and_canonicalization"
+notes = "Synthetic software-only workload. 5000/10000 routers are stretch profiles, not supported-product claims. Record CPU, RAM, OS, Rust toolchain and exact commit separately."
+
+[profile.intent_compile_determinism]
+class = "software_lab"
+dut_role = "network-intent-compiler"
+methodology = "metamorphic and negative-control compiler tests"
+minimum_repetitions = 1000
+equivalent_input_mutations = ["reverse-router-order", "reverse-link-order", "reverse-link-endpoints", "reverse-loopback-pool-order"]
+invalid_input_mutations = ["expired-authority", "expired-capability-evidence", "wrong-capability-digest", "duplicate-device-assessment", "out-of-scope-device", "loopback-outside-reserved-pool", "overlapping-loopback-pools"]
+report = ["canonical_digest_mismatch_count", "unexpected_accept_count", "unexpected_reject_count", "canonical_plan_bytes"]
+acceptance_invariants = ["zero-canonical-digest-mismatches", "zero-unexpected-accepts", "zero-unexpected-rejects"]
