@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $# -ne 2 || "$1:$2" != "r1:eth1" ]]; then
-  echo "usage: $0 r1 eth1 (the only initially supported failover case)" >&2
+  echo "usage: $0 r1 eth1 (the only initially supported route-withdrawal isolation case)" >&2
   exit 2
 fi
 NODE="$1"
