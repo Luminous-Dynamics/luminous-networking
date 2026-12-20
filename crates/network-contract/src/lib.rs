@@ -293,8 +293,7 @@ pub fn validate(
             // not rescan all assessments for every scoped device.
             let scoped_devices: BTreeSet<&str> =
                 contract.scope.devices.iter().map(String::as_str).collect();
-            let mut assessment_index: BTreeMap<&str, Vec<&CapabilityAssessment>> =
-                BTreeMap::new();
+            let mut assessment_index: BTreeMap<&str, Vec<&CapabilityAssessment>> = BTreeMap::new();
 
             for assessment in assessments {
                 let device_id = assessment.target.platform_id.as_str();
