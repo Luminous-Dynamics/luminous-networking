@@ -58,7 +58,7 @@ Use the v0.2 manifest for new lab results. The FRR triangle is a functional/faul
 
 ## Evidence collection
 
-The opt-in collector is `scripts/collect-lab-run.py`. It requires an explicit `--execute` flag, Docker and Containerlab. It refuses to proceed if a lab with the same Containerlab name already exists, deploys only the named FRR triangle, runs baseline and R1/eth1 failover/recovery checks, and attempts cleanup in a `finally` path.
+The opt-in collector is `scripts/collect-lab-run.py`. It requires an explicit `--execute` flag, Docker and Containerlab. It refuses to proceed if a lab with the same Containerlab name already exists, deploys only the named FRR triangle, runs baseline and R1/eth1 direct-origin route-withdrawal/recovery checks, and attempts cleanup in a `finally` path.
 
 Example from a clean checkout:
 
@@ -81,7 +81,7 @@ The original draft used 10.0.23.3 and 10.0.31.3 as endpoint addresses on /30s. B
 - R2–R3: 10.0.23.1 and 10.0.23.2
 - R3–R1: 10.0.31.2 and 10.0.31.1
 
-The lab configurations now use explicit prefix lists for permitted fabric loopbacks rather than disabling FRR's eBGP policy safeguard. The failover smoke test asserts the corrected alternate next hops. This correction is software/configuration validation only; live convergence remains NOT RUN until the container lab is executed.
+The lab configurations now use explicit prefix lists for permitted fabric loopbacks rather than disabling FRR's eBGP policy safeguard. The route-withdrawal smoke test asserts that direct-origin routes disappear while the peer is disconnected and return after restoration. This correction is software/configuration validation only; live convergence remains NOT RUN until the container lab is executed.
 
 
 ## Route-origin lab profile

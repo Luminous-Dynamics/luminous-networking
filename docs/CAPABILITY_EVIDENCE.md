@@ -61,3 +61,14 @@ For every required capability on every scoped device:
 - missing, stale, mismatched, duplicate or `Inconclusive` evidence blocks promotion.
 
 The contract binds the canonical assessment set via `preconditions.capability_assessment_digest`. The NCC validator compares the digest supplied by the trusted collector; it does not compute or cryptographically authenticate the assessment-set receipt.
+
+
+## Network-plan security capability profile
+
+The current FRR compiler requires all of the following identifiers to be explicitly included in the NCC and assessed on every scoped device:
+- bgp
+- bgp-rfc8212-explicit-policy
+- bgp-rfc9234-role-otc
+- bgp-peer-specific-prefix-policy
+
+CI fixtures use synthetic SoftwareLab evidence to test the fail-closed wiring. They do not qualify FRR 10.7.1 on a real device. A deployment needs unexpired, source-authenticated evidence for the exact hardware, board, firmware, NOS, kernel, driver and FRR tuple. RPKI validation is a separate future capability and is not implied by these four identifiers.

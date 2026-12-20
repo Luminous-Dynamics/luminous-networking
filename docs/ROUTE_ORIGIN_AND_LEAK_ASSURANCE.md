@@ -1,66 +1,62 @@
 # BGP Route-Origin and Route-Leak Assurance
 
-## Why the reserved pool is not enough
+## Current compiler behavior
 
-The initial FRR compiler reserves loopback address pools and emits a /32-constrained prefix list for those ranges. This limits the address space accepted by the policy, but it does not prove that a particular peer is authorized to originate a particular /32 inside the pool.
+The network-plan compiler has an initial direct-origin eBGP profile. It requires:
+- one route-origin authorization per router;
+- an exact match between the authorized /32, the router's declared loopback, and its origin ASN;
+- explicit local BGP roles at both ends of each link;
+- complementary role pairs only: Provider/Customer, RouteServer/RouteServerClient, or Peer/Peer;
+- all mandatory security capability identifiers to be explicitly named in the Network Change Contract and satisfied for every exact-target device.
 
-A peer could still claim another device's address within the pool. Address allocation, peer authorization, AS-path relationship, and cryptographic route-origin authorization are distinct properties.
+For every peer, the generated FRR configuration:
+- imports only that peer's authorized loopback /32;
+- matches the received AS_PATH against the authorized origin ASN at the rightmost end;
+- explicitly denies any route that does not match both conditions;
+- exports only the local router's own loopback /32 to that peer;
+- applies a one-prefix maximum to the peer;
+- configures the local BGP role in strict mode.
 
-## Standards-based control layers
+The first three-router software profile uses Peer/Peer relationships. This is direct-origin-only: a router cannot re-advertise a route learned from another peer. When a direct peer fails, its authorized /32 route is withdrawn; the route is not forwarded through the third node. Transit failover is a separate future profile.
 
-### 1. Explicit eBGP import/export policy — RFC 8212
+## Standards and controls
 
-RFC 8212 defines default-reject behavior for eBGP sessions that do not have import or export policies. Luminous should preserve this fail-closed behavior and require explicit, independently checked policy on every eBGP session. A permissive route policy is not an acceptable compatibility fallback.
+### RFC 8212 — explicit eBGP policy
 
-### 2. Relationship-aware leak prevention — RFC 9234
+The compiler emits per-peer inbound and outbound policy rather than disabling FRR's default eBGP policy safeguard. An import route-map must match both the exact peer-authorized prefix and the expected origin ASN. A missing or nonmatching route-map has no permit path.
 
-RFC 9234 defines the BGP Role capability negotiated in OPEN messages and the Only-to-Customer (OTC) path attribute. This can prevent and detect route leaks when peer relationships (provider, customer, peer, route-server roles) are accurately configured and supported by both endpoints.
+### RFC 9234 — BGP Roles and OTC
 
-Do not turn on a role or OTC policy from an assumption. The relationship must be represented in intent, negotiated/observed on the session, and tested against the exact FRR/NOS version and peer implementation. A mismatched role should fail closed.
+The compiler represents the local role at each endpoint and configures strict role negotiation. FRR documents that its BGP Role capability is negotiated in OPEN messages, mismatched roles can reject a session, and OTC processing is automatically applied based on the configured role. Actual role negotiation and OTC propagation still require an executed test against the pinned FRR 10.7.1 image and a compatible peer. The generated configuration and passing Rust tests do not establish live protocol behavior. <Cite refs={["turn160996search0","turn160996search3"]}/>
 
-### 3. RPKI route-origin authorization — RFC 9582 and RFC 8893
+Roles must not be assigned to complex per-prefix relationships. Those require explicit per-prefix import/export policy and do not receive the same in-band mutual role check.
 
-RFC 9582 defines the current Route Origin Authorization (ROA) profile. RFC 8893 explains RPKI origin validation on BGP export and the importance of the effective origin AS after path transformations.
+### RPKI — RFC 9582 and RFC 8893
 
-RPKI is appropriate where the address holder and origin ASN can be represented in the RPKI system. Do not invent ROAs for private or special-use address space, and do not conflate a local reserved pool with an externally validated ROA.
+RPKI origin validation is not implemented by this compiler. ROAs must only be used where the address resource and origin ASN are legitimately represented in the RPKI system. Never invent ROAs for private or special-use address space. The sample uses 192.0.2.0/24 documentation addresses and carries no ROA claim. <Cite refs={["turn945302search0","turn973286search6"]}/>
 
-### 4. Internal/private network route authorization
+## Required capability identifiers
 
-For private fabrics where RPKI does not apply, require:
-- an authoritative address-allocation snapshot,
-- per-peer exact prefix allowlists and maximum-prefix bounds,
-- explicit route import/export policy,
-- route provenance/owner binding in the control plane,
-- rejection of unauthorized /32s even when they are within the same aggregate pool,
-- independent observation of the installed RIB and FIB/forwarding state.
+Every NCC must explicitly require the following capabilities, and every scoped device must provide current, authenticated exact-target evidence:
+- bgp
+- bgp-rfc8212-explicit-policy
+- bgp-rfc9234-role-otc
+- bgp-peer-specific-prefix-policy
 
-The compiler currently emits pool-bounded prefixes. It does **not** yet generate peer-specific origin authorization or RPKI validation configuration.
+The compiler refuses to proceed if the NCC omits any of these identifiers or any device assessment is not Satisfied. CI uses synthetic SoftwareLab assessments only. A real deployment must qualify the exact hardware/NOS/FRR/kernel/driver tuple and authenticate the evidence.
 
-## Next implementation boundary
+## Trust limits and remaining work
 
-The intent model needs an explicit peer relationship and route-authorization declaration. The capability inventory must report whether the exact device/NOS/firmware supports each required mechanism. Compilation must refuse to claim protection when the platform lacks the required feature.
+The compiler compares declared payload digests; it does not recompute canonical intent bytes or authenticate signatures. A trusted ingestion boundary must hash the complete intent, including route origins, roles and reserved pools, verify its binding to the NCC, and authenticate the capability and authority receipts.
 
-A verifier should compare:
-1. intended origins and peer relationships,
-2. generated import/export policy,
-3. negotiated BGP roles and observed received routes,
-4. RPKI validation state where applicable,
-5. installed RIB/FIB and independent active probes.
+An AS_PATH match is a protocol policy check, not a cryptographic proof of route origin. A peer that controls its own routing process may be able to manipulate path attributes subject to session checks and protocol behavior. RPKI, authenticated control-plane identity, or a stronger attestation mechanism may be needed for a higher assurance tier.
 
-A route leak is not disproved by a successful BGP session or an advertised prefix list. It is disproved by seeded negative route propagation tests and independent observation of what was actually accepted and installed.
+The following are not yet proven:
+1. FRR 10.7.1 parses and accepts every generated route-map, AS-path and role command.
+2. Strict peer-role negotiation completes on the live lab.
+3. OTC attributes are attached, validated and propagated exactly as expected.
+4. Unauthorized prefixes and origin ASNs are rejected in received routes and absent from installed RIB/FIB state.
+5. The expected route withdrawals and restorations occur under the live fault test.
+6. Any RPKI validation is active or qualified.
 
-## Benchmark campaign
-
-See `profile.bgp_origin_and_leak_assurance` in `benchmarks/profiles.toml`. It includes missing import/export policy, valid/invalid/not-found ROA, wrong origin, unauthorized prefix, role mismatch and OTC leak scenarios. Acceptance is based on zero unexpected route accepts and explicit negative controls, not on a successful configuration render alone.
-
-
-## RFC 9234 implementation limits
-
-BGP Roles are not a universal replacement for policy:
-- The roles describe normal Provider/Customer, RS/RS-Client and Peer relationships.
-- RFC 9234 says roles MUST NOT be configured on a session with a complex peering relationship (for example, relationships that vary by prefix). Where such relationships cannot be split into normal sessions, use explicit per-prefix policy; there is no in-band mutual check for that operator-configured mapping.
-- In strict mode, a missing or mismatched role capability may reject session establishment. Compatibility behavior when the remote does not advertise the capability is different and must be tested separately.
-- OTC ingress and egress rules are distinct. In particular, a route received with OTC from a Customer or RS-Client is ineligible; an OTC-marked route must not be propagated to a Provider, Peer or Route Server.
-- RFC 9234's procedures apply to IPv4 and IPv6 unicast by default; do not silently extend them to other AFI/SAFI combinations.
-
-The qualification matrix must include strict role negotiation, compatibility behavior, a complex-peering negative control, customer/peer OTC leak cases and the exact negotiated peer roles observed on the tested implementation.
+The current lab is a software-lab route-withdrawal test, not transit failover or hardware qualification. The benchmark campaign remains adversarial: seed unauthorized /32s inside the pool, wrong origin ASNs, missing policy, role mismatches, OTC leaks and invalid/not-found ROA state where eligible. A PASS requires independent observation of actual received and installed routes, not merely a successful configuration render.

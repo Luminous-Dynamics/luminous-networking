@@ -101,11 +101,13 @@ The first compiler target is FRRouting eBGP over an explicit point-to-point IPv4
 The compiler compares the intent's declared payload digest with the NCC digest but does not recompute it. The intent-ingestion boundary must hash canonical intent bytes and verify this binding before the plan can be considered by a later execution stage.
 
 
-## Reserved loopback pools and policy-size scaling
+## Reserved loopback allocation and peer-specific policy
 
-The FRR intent compiler requires explicit, non-overlapping reserved IPv4 loopback pools. Every router loopback must be a usable host address within a pool, and pools cannot overlap point-to-point link subnets. Each device receives a `LUMINOUS-FABRIC` prefix-list rule per pool, constrained to /32 routes, and applies it both inbound and outbound. This changes per-device route-policy entry count from one rule per router to one rule per pool.
+The FRR intent compiler requires explicit, non-overlapping reserved IPv4 loopback pools. Every router loopback must be a usable host address inside a pool, and pools cannot overlap point-to-point link subnets. Pools are an allocation constraint; they are not emitted as a shared allowlist and do not authenticate route origin.
 
-This is a namespace and route-space constraint, not origin authentication. A peer can still advertise another /32 inside a reserved pool. Production deployment must establish exclusive pool ownership, apply peer-specific import/export policy, and use route-origin validation appropriate to the routing environment. The current compiler does not claim RPKI validation or anti-route-leak completeness.
+Each router must have exactly one route-origin authorization binding its own loopback /32 and origin ASN. Each neighbor receives an import route-map that matches the neighbor's exact authorized /32 and expected AS_PATH origin ASN. Outbound policy permits only the local router's own /32. The compiler also emits an explicit BGP Role with strict negotiation and a one-prefix maximum per peer. The initial profile has no transit re-advertisement.
+
+The NCC must explicitly require bgp, bgp-rfc8212-explicit-policy, bgp-rfc9234-role-otc and bgp-peer-specific-prefix-policy. Every capability must be Satisfied on every exact target. The trusted ingestion boundary must hash the complete canonical intent and authenticate authority/capability evidence; the compiler only compares supplied digests. RPKI validation is not implemented.
 
 ## Compiler benchmark protocol
 
