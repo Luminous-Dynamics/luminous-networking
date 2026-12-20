@@ -11,7 +11,7 @@ Never compare a software-lab forwarding result directly to a hardware data-sheet
 
 ## Three-router FRR lab
 
-See lab/three-router-frr/README.md. The first scenario is a three-node eBGP triangle. It establishes direct peer adjacencies, loopback prefix advertisement and kernel route installation, single-link failover through the third node, and recovery after link restoration.
+See lab/three-router-frr/README.md. The first scenario is a three-node eBGP triangle. It establishes direct peer adjacencies, loopback prefix advertisement and kernel route installation, safe withdrawal of routes whose only authorized origin peer is disconnected, and recovery after link restoration.
 
 The scenario is intentionally small and inspectable. It is not yet a scale or performance benchmark.
 
@@ -82,3 +82,10 @@ The original draft used 10.0.23.3 and 10.0.31.3 as endpoint addresses on /30s. B
 - R3–R1: 10.0.31.2 and 10.0.31.1
 
 The lab configurations now use explicit prefix lists for permitted fabric loopbacks rather than disabling FRR's eBGP policy safeguard. The failover smoke test asserts the corrected alternate next hops. This correction is software/configuration validation only; live convergence remains NOT RUN until the container lab is executed.
+
+
+## Route-origin lab profile
+
+The initial FRR triangle is a direct-origin-only profile: each router exports only its own loopback /32 to each neighbor, and accepts only that neighbor's exact loopback /32 with the expected origin ASN. BGP Roles are explicitly configured as Peer/Peer with strict negotiation, relying on FRR's RFC 9234 OTC procedures where the peer supports them.
+
+Because this profile intentionally forbids transit re-advertisement, its single-link fault test checks withdrawal of the two routes dependent on the failed direct session, not alternate-path forwarding through the third router. A future provider/customer transit profile must define explicit relationships and route-propagation policy before failover-through-transit can be claimed.

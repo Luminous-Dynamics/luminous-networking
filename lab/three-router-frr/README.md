@@ -15,7 +15,7 @@ Point-to-point addressing:
 - R2–R3: 10.0.23.1/30 ↔ 10.0.23.2/30
 - R3–R1: 10.0.31.2/30 ↔ 10.0.31.1/30
 
-These are valid /30 host addresses (network and broadcast addresses are not assigned). Each router has two directly connected eBGP peers and advertises its loopback. Explicit inbound and outbound prefix lists restrict routing to the three fabric loopbacks; the lab does not disable FRR's eBGP policy safeguard. A single inter-router link failure should leave an alternate path through the third router.
+These are valid /30 host addresses (network and broadcast addresses are not assigned). Each router has two directly connected eBGP peers. Each peer can import only that neighbor's declared loopback /32 and the expected origin ASN; each peer can receive only the local router's own /32 on export. The generated configuration uses explicit import route-maps, maximum-prefix bounds, and strict BGP Role negotiation with OTC handling. This first profile intentionally does not provide transit forwarding: after one direct link fails, the two corresponding remote loopback routes must be withdrawn rather than re-advertised through the third router.
 
 Containerlab's native FRR node kind is used. Require Containerlab 0.80 or newer and Docker with permission to create containers and network links. The image uses the versioned FRR 10.7.1 containerlab tag. A real test run must also record the resolved OCI image digest; a version tag alone is not an immutable content identifier.
 
@@ -28,11 +28,11 @@ From the repository root:
     ./scripts/lab-fault-link.sh r1 eth1
     ./scripts/lab-down.sh
 
-The fault script interrupts R1's R1-R2 link, checks that the remaining peer relationships and R2 loopback reachability survive through R3, and restores the link on exit.
+The fault script interrupts R1's R1-R2 link, checks that the two affected direct-origin routes are withdrawn while unaffected sessions remain established, then restores the link and verifies the direct routes return. Transit failover is deliberately not enabled in this profile.
 
 ## Evidence and limits
 
-The smoke script checks BGP adjacency state, kernel route lookup and optional exact next-hop expectations. The R1/eth1 fault profile asserts that R1 reaches R2 through R3 (next hop 10.0.31.2) while the direct link is down, and that the direct next hop returns after restoration. It does not measure forwarding throughput, wire latency, packet loss under load, physical link behavior, power, thermal behavior or hardware failover.
+The smoke script checks BGP adjacency state, kernel route lookup and optional exact next-hop expectations. The R1/eth1 fault profile asserts that R1 no longer has R2's /32 and R2 no longer has R1's /32 while the direct link is down; the direct next hops return after restoration. It does not measure forwarding throughput, wire latency, packet loss under load, physical link behavior, power, thermal behavior or hardware failover.
 
 A successful run proves only the tested software topology under the recorded image, configuration and host environment. It is not a hardware benchmark, standards certification or production availability claim.
 

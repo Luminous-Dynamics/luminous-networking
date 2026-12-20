@@ -93,10 +93,30 @@ def extract_next_hop(route_output: str) -> str:
     return match.group(1)
 
 
+def parse_missing_routes(raw: str) -> set[tuple[str, str]]:
+    parsed: set[tuple[str, str]] = set()
+    if not raw:
+        return parsed
+    for item in raw.split(","):
+        node, separator, prefix = item.partition("=")
+        if not separator or node not in CONTAINERS:
+            raise argparse.ArgumentTypeError(
+                "missing routes must look like r1=192.0.2.2,r2=192.0.2.1"
+            )
+        if prefix not in LOOPBACKS.values() or prefix == LOOPBACKS[node]:
+            raise argparse.ArgumentTypeError(f"invalid remote loopback for {node}: {prefix}")
+        key = (node, prefix)
+        if key in parsed:
+            raise argparse.ArgumentTypeError(f"duplicate missing-route expectation: {node}/{prefix}")
+        parsed.add(key)
+    return parsed
+
+
 def check_node(
     node: str,
     expected_peers: int,
     expected_next_hops: dict[tuple[str, str], str],
+    expected_missing_routes: set[tuple[str, str]],
 ) -> dict[str, Any]:
     raw = run(node, "vtysh", "-c", "show bgp ipv4 unicast summary json")
     try:
@@ -114,6 +134,15 @@ def check_node(
     for other, address in LOOPBACKS.items():
         if other == node:
             continue
+        if (node, address) in expected_missing_routes:
+            output = run(node, "ip", "route", "show", f"{address}/32").strip()
+            if output:
+                raise RuntimeError(
+                    f"{node}: expected {address}/32 to be withdrawn, but route remains: {output}"
+                )
+            routes[address] = {"state": "withdrawn", "route": output}
+            continue
+
         output = run(node, "ip", "route", "get", address).strip()
         match = re.search(r"\bvia\s+(\S+)", output)
         if match is None:
@@ -125,9 +154,10 @@ def check_node(
                 f"{node}: route to {address} used next hop {observed_next_hop}, "
                 f"expected {expected}; route: {output}"
             )
-        routes[address] = {"next_hop": observed_next_hop, "route": output}
+        routes[address] = {"state": "installed", "next_hop": observed_next_hop, "route": output}
 
     return {"node": node, "established_peers": peers, "remote_loopback_routes": routes}
+
 
 
 def main() -> int:
@@ -139,6 +169,12 @@ def main() -> int:
         help="expected Established eBGP peers, e.g. r1=1,r2=1,r3=2",
     )
     parser.add_argument(
+        "--expect-missing-route",
+        type=parse_missing_routes,
+        default=set(),
+        help="assert exact /32 routes are withdrawn, e.g. r1=192.0.2.2,r2=192.0.2.1",
+    )
+    parser.add_argument(
         "--require-next-hop",
         type=parse_next_hops,
         default={},
@@ -147,7 +183,12 @@ def main() -> int:
     args = parser.parse_args()
     try:
         report = [
-            check_node(node, args.expected_peers[node], args.require_next_hop)
+            check_node(
+                node,
+                args.expected_peers[node],
+                args.require_next_hop,
+                args.expect_missing_route,
+            )
             for node in ("r1", "r2", "r3")
         ]
     except (RuntimeError, OSError) as exc:
