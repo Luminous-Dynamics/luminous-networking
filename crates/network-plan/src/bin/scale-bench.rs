@@ -226,7 +226,7 @@ fn build_case(
             capability_assessment_digest: capability_assessment_digest.clone(),
         },
         risk_bound: RiskBound {
-            max_devices: count as u32,
+            max_devices: count,
             max_sites: 1,
             max_affected_services: 1,
         },
