@@ -39,6 +39,10 @@ require(
     set(ncc["properties"]["scope"]["required"]) == {"sites", "devices", "services"},
     "NCC scope schema matches Rust model",
 )
+require(
+    "capability_assessment_digest" in ncc["properties"]["preconditions"]["required"],
+    "NCC preconditions bind per-device capability assessment digest",
+)
 require(manifest_schema.get("$schema") == draft, "benchmark manifest schema draft")
 
 required_manifest = {

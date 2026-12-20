@@ -13,3 +13,6 @@ version = "0.1.0"
 [[package]]
 name = "network-contract"
 version = "0.1.0"
+dependencies = [
+ "network-capability",
+]

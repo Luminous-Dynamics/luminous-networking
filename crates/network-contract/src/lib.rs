@@ -8,6 +8,8 @@
 
 use std::collections::HashSet;
 
+use network_capability::{AssessmentOutcome, CapabilityAssessment, FindingOutcome};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetworkChangeContract {
     pub contract_id: String,
@@ -54,6 +56,8 @@ pub struct Intent {
 pub struct Preconditions {
     pub observed_state_digest: String,
     pub required_capabilities: Vec<String>,
+    /// Digest of the canonical, per-device capability assessment set.
+    pub capability_assessment_digest: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,7 +110,8 @@ pub struct ValidationContext<'a> {
     pub now_unix: u64,
     pub authority: &'a AuthorityEvidence,
     pub observed_state_digest: Option<&'a str>,
-    pub available_capabilities: Option<&'a [String]>,
+    pub capability_assessments: Option<&'a [CapabilityAssessment]>,
+    pub capability_assessment_digest: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,6 +169,9 @@ fn valid_contract_shape(contract: &NetworkChangeContract, findings: &mut Vec<Str
     }
     if !is_sha256_hex(&contract.preconditions.observed_state_digest) {
         findings.push("precondition observed-state digest is invalid".into());
+    }
+    if !is_sha256_hex(&contract.preconditions.capability_assessment_digest) {
+        findings.push("precondition capability-assessment digest is invalid".into());
     }
     if !unique_nonempty(&contract.preconditions.required_capabilities)
         || contract.preconditions.required_capabilities.is_empty()
@@ -269,15 +277,92 @@ pub fn validate(
         None => inconclusive.push("observed-state evidence is unavailable".into()),
     }
 
-    match context.available_capabilities {
-        Some(available) => {
-            for required in &contract.preconditions.required_capabilities {
-                if !available.contains(required) {
-                    invalid.push(format!("required capability is unavailable: {required}"));
+    match context.capability_assessment_digest {
+        Some(digest) if digest == contract.preconditions.capability_assessment_digest => {}
+        Some(_) => invalid.push("capability-assessment digest does not match contract precondition".into()),
+        None => inconclusive.push("capability-assessment digest is unavailable".into()),
+    }
+
+    match context.capability_assessments {
+        Some(assessments) => {
+            let mut assessed_devices = HashSet::new();
+            for assessment in assessments {
+                let device_id = assessment.target.platform_id.as_str();
+                if !contract.scope.devices.iter().any(|device| device == device_id) {
+                    invalid.push(format!(
+                        "capability assessment contains out-of-scope device: {device_id}"
+                    ));
+                }
+                if !assessed_devices.insert(device_id) {
+                    inconclusive.push(format!(
+                        "duplicate capability assessments exist for device: {device_id}"
+                    ));
+                }
+            }
+
+            for device_id in &contract.scope.devices {
+                let matching: Vec<&CapabilityAssessment> = assessments
+                    .iter()
+                    .filter(|assessment| assessment.target.platform_id == *device_id)
+                    .collect();
+                if matching.is_empty() {
+                    inconclusive.push(format!(
+                        "capability assessment is missing for scoped device: {device_id}"
+                    ));
+                    continue;
+                }
+                if matching.len() > 1 {
+                    inconclusive.push(format!(
+                        "multiple capability assessments exist for scoped device: {device_id}"
+                    ));
+                    continue;
+                }
+
+                let assessment = matching[0];
+                if !assessment.target.is_complete() {
+                    inconclusive.push(format!(
+                        "capability assessment target identity is incomplete: {device_id}"
+                    ));
+                    continue;
+                }
+
+                match assessment.outcome {
+                    AssessmentOutcome::Unsupported => {
+                        invalid.push(format!(
+                            "one or more required capabilities are unsupported on device: {device_id}"
+                        ));
+                    }
+                    AssessmentOutcome::Inconclusive => {
+                        inconclusive.push(format!(
+                            "capability assessment is inconclusive for device: {device_id}"
+                        ));
+                    }
+                    AssessmentOutcome::Satisfied => {
+                        for required in &contract.preconditions.required_capabilities {
+                            match assessment
+                                .findings
+                                .iter()
+                                .find(|finding| finding.capability_id == *required)
+                            {
+                                Some(finding) if finding.outcome == FindingOutcome::Satisfied => {}
+                                Some(finding) if finding.outcome == FindingOutcome::Unsupported => {
+                                    invalid.push(format!(
+                                        "required capability {required} is unsupported on device {device_id}"
+                                    ));
+                                }
+                                Some(_) => inconclusive.push(format!(
+                                    "required capability {required} is inconclusive on device {device_id}"
+                                )),
+                                None => inconclusive.push(format!(
+                                    "required capability {required} is absent from the assessment for device {device_id}"
+                                )),
+                            }
+                        }
+                    }
                 }
             }
         }
-        None => inconclusive.push("device capability evidence is unavailable".into()),
+        None => inconclusive.push("per-device capability assessments are unavailable".into()),
     }
 
     if !invalid.is_empty() {
@@ -468,6 +553,7 @@ mod tests {
             preconditions: Preconditions {
                 observed_state_digest: "c".repeat(64),
                 required_capabilities: vec!["bgp".into(), "graceful-restart".into()],
+                capability_assessment_digest: "2".repeat(64),
             },
             risk_bound: RiskBound {
                 max_devices: 2,
@@ -498,20 +584,83 @@ mod tests {
         }
     }
 
-    fn capabilities() -> Vec<String> {
-        vec!["bgp".into(), "graceful-restart".into()]
+    fn capability_target(device_id: &str) -> network_capability::TargetIdentity {
+        network_capability::TargetIdentity {
+            platform_id: device_id.into(),
+            vendor: "ExampleVendor".into(),
+            model: "Router-A".into(),
+            board_revision: "rev-a".into(),
+            forwarding_silicon: "cpu-forwarding".into(),
+            firmware_version: Some("fw-1.0".into()),
+            nos_name: "FRR".into(),
+            nos_version: "10.7.1".into(),
+            kernel_version: Some("6.12".into()),
+            driver_version: "linux-netdev".into(),
+            sdk_version: None,
+            sai_version: None,
+        }
+    }
+
+    fn capability_assessments(
+        graceful_restart_status: network_capability::CapabilityStatus,
+    ) -> Vec<CapabilityAssessment> {
+        use network_capability::{
+            assess, CapabilityRecord, CapabilityRequirement, EvidenceLevel,
+        };
+
+        ["router-a", "router-b"]
+            .into_iter()
+            .map(|device_id| {
+                let target = capability_target(device_id);
+                let requirements = vec![
+                    CapabilityRequirement {
+                        capability_id: "bgp".into(),
+                        minimum_evidence_level: EvidenceLevel::SoftwareLab,
+                    },
+                    CapabilityRequirement {
+                        capability_id: "graceful-restart".into(),
+                        minimum_evidence_level: EvidenceLevel::SoftwareLab,
+                    },
+                ];
+                let records = vec![
+                    CapabilityRecord {
+                        target: target.clone(),
+                        capability_id: "bgp".into(),
+                        status: network_capability::CapabilityStatus::Verified,
+                        evidence_level: Some(EvidenceLevel::HardwareInLoop),
+                        evidence_digest: Some("a".repeat(64)),
+                        source_reference: Some(format!("{device_id}-bgp-fixture")),
+                        observed_at_unix: Some(1_000),
+                        expires_at_unix: Some(3_000),
+                    },
+                    CapabilityRecord {
+                        target: target.clone(),
+                        capability_id: "graceful-restart".into(),
+                        status: graceful_restart_status,
+                        evidence_level: Some(EvidenceLevel::HardwareInLoop),
+                        evidence_digest: Some("b".repeat(64)),
+                        source_reference: Some(format!("{device_id}-gr-fixture")),
+                        observed_at_unix: Some(1_000),
+                        expires_at_unix: Some(3_000),
+                    },
+                ];
+                assess(&target, &requirements, &records, 1_500)
+            })
+            .collect()
     }
 
     fn context<'a>(
         authority: &'a AuthorityEvidence,
-        capabilities: &'a [String],
+        assessments: &'a [CapabilityAssessment],
+        assessment_digest: &'a str,
         observed: &'a str,
     ) -> ValidationContext<'a> {
         ValidationContext {
             now_unix: 1_500,
             authority,
             observed_state_digest: Some(observed),
-            available_capabilities: Some(capabilities),
+            capability_assessments: Some(assessments),
+            capability_assessment_digest: Some(assessment_digest),
         }
     }
 
@@ -685,8 +834,8 @@ mod tests {
     fn complete_contract_and_evidence_validate() {
         let contract = valid_contract();
         let grant = authority();
-        let caps = capabilities();
-        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
+        let assessments = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let report = validate(&contract, &context(&grant, &assessments, &"2".repeat(64), &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Valid);
         assert!(report.findings.is_empty());
     }
@@ -696,8 +845,8 @@ mod tests {
         let contract = valid_contract();
         let mut grant = authority();
         grant.status = AuthorityStatus::Unavailable;
-        let caps = capabilities();
-        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
+        let assessments = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let report = validate(&contract, &context(&grant, &assessments, &"2".repeat(64), &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Inconclusive);
     }
 
@@ -706,8 +855,8 @@ mod tests {
         let contract = valid_contract();
         let mut grant = authority();
         grant.status = AuthorityStatus::Rejected;
-        let caps = capabilities();
-        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
+        let assessments = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let report = validate(&contract, &context(&grant, &assessments, &"2".repeat(64), &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 
@@ -715,8 +864,8 @@ mod tests {
     fn stale_observed_state_is_invalid() {
         let contract = valid_contract();
         let grant = authority();
-        let caps = capabilities();
-        let report = validate(&contract, &context(&grant, &caps, &"9".repeat(64)));
+        let assessments = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let report = validate(&contract, &context(&grant, &assessments, &"2".repeat(64), &"9".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
         assert!(report
             .findings
@@ -729,7 +878,34 @@ mod tests {
         let contract = valid_contract();
         let grant = authority();
         let caps = vec!["bgp".into()];
-        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
+        let report = validate(&contract, &context(&grant, &assessments, &"2".repeat(64), &"c".repeat(64)));
+        assert_eq!(report.status, ValidationStatus::Invalid);
+    }
+
+
+    #[test]
+    fn missing_per_device_capability_assessment_is_inconclusive() {
+        let contract = valid_contract();
+        let grant = authority();
+        let all = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let partial = vec![all[0].clone()];
+        let report = validate(
+            &contract,
+            &context(&grant, &partial, &"2".repeat(64), &"c".repeat(64)),
+        );
+        assert_eq!(report.status, ValidationStatus::Inconclusive);
+        assert!(report.findings.iter().any(|finding| finding.contains("router-b")));
+    }
+
+    #[test]
+    fn mismatched_capability_assessment_digest_is_invalid() {
+        let contract = valid_contract();
+        let grant = authority();
+        let assessments = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let report = validate(
+            &contract,
+            &context(&grant, &assessments, &"9".repeat(64), &"c".repeat(64)),
+        );
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 
@@ -738,8 +914,8 @@ mod tests {
         let mut contract = valid_contract();
         contract.canary.device_ids = vec!["unlisted-router".into()];
         let grant = authority();
-        let caps = capabilities();
-        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
+        let assessments = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let report = validate(&contract, &context(&grant, &assessments, &"2".repeat(64), &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 
@@ -749,8 +925,8 @@ mod tests {
         contract.authority.expires_at_unix = 1_400;
         let mut grant = authority();
         grant.valid_until_unix = 1_400;
-        let caps = capabilities();
-        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
+        let assessments = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let report = validate(&contract, &context(&grant, &assessments, &"2".repeat(64), &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 
@@ -758,12 +934,14 @@ mod tests {
     fn missing_observation_is_inconclusive() {
         let contract = valid_contract();
         let grant = authority();
-        let caps = capabilities();
+        let assessments = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let assessment_digest = "2".repeat(64);
         let ctx = ValidationContext {
             now_unix: 1_500,
             authority: &grant,
             observed_state_digest: None,
-            available_capabilities: Some(&caps),
+            capability_assessments: Some(&assessments),
+            capability_assessment_digest: Some(&assessment_digest),
         };
         let report = validate(&contract, &ctx);
         assert_eq!(report.status, ValidationStatus::Inconclusive);
@@ -774,8 +952,8 @@ mod tests {
         let mut contract = valid_contract();
         contract.risk_bound.max_devices = 1;
         let grant = authority();
-        let caps = capabilities();
-        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
+        let assessments = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let report = validate(&contract, &context(&grant, &assessments, &"2".repeat(64), &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 }

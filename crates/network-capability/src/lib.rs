@@ -115,6 +115,7 @@ pub struct CapabilityFinding {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilityAssessment {
+    pub target: TargetIdentity,
     pub outcome: AssessmentOutcome,
     pub findings: Vec<CapabilityFinding>,
 }
@@ -171,6 +172,7 @@ pub fn assess(
 ) -> CapabilityAssessment {
     if requirements.is_empty() {
         return CapabilityAssessment {
+            target: target.clone(),
             outcome: AssessmentOutcome::Inconclusive,
             findings: vec![CapabilityFinding {
                 capability_id: "*".into(),
@@ -182,6 +184,7 @@ pub fn assess(
 
     if !target.is_complete() {
         return CapabilityAssessment {
+            target: target.clone(),
             outcome: AssessmentOutcome::Inconclusive,
             findings: requirements
                 .iter()
@@ -308,7 +311,11 @@ pub fn assess(
         AssessmentOutcome::Satisfied
     };
 
-    CapabilityAssessment { outcome, findings }
+    CapabilityAssessment {
+        target: target.clone(),
+        outcome,
+        findings,
+    }
 }
 
 #[cfg(test)]

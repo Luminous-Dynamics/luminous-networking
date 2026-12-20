@@ -5,5 +5,8 @@ edition.workspace = true
 license.workspace = true
 description = "Typed, fail-closed validation for authorized network change contracts"
 
+[dependencies]
+network-capability = { path = "../network-capability" }
+
 [lib]
 path = "src/lib.rs"

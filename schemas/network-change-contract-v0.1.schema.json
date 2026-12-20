@@ -134,7 +134,8 @@
       "additionalProperties": false,
       "required": [
         "observed_state_digest",
-        "required_capabilities"
+        "required_capabilities",
+        "capability_assessment_digest"
       ],
       "properties": {
         "observed_state_digest": {
@@ -156,6 +157,9 @@
         "maintenance_window_end": {
           "type": "string",
           "format": "date-time"
+        },
+        "capability_assessment_digest": {
+          "$ref": "#/$defs/sha256"
         }
       }
     },
