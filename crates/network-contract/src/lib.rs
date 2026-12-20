@@ -923,8 +923,7 @@ mod tests {
     fn inconclusive_capability_assessment_blocks_validation() {
         let contract = valid_contract();
         let grant = authority();
-        let assessments =
-            capability_assessments(network_capability::CapabilityStatus::Advertised);
+        let assessments = capability_assessments(network_capability::CapabilityStatus::Advertised);
         let report = validate(
             &contract,
             &context(&grant, &assessments, &"2".repeat(64), &"c".repeat(64)),
@@ -949,7 +948,8 @@ mod tests {
     fn out_of_scope_device_assessment_is_invalid() {
         let contract = valid_contract();
         let grant = authority();
-        let mut assessments = capability_assessments(network_capability::CapabilityStatus::Verified);
+        let mut assessments =
+            capability_assessments(network_capability::CapabilityStatus::Verified);
         let mut rogue = assessments[0].clone();
         rogue.target.platform_id = "router-rogue".into();
         assessments[0] = rogue;
