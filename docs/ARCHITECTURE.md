@@ -90,3 +90,12 @@ The `network-capability` crate performs exact-target capability resolution befor
 ## Capability assessment is a deployment precondition
 
 Before an NCC can validate, the caller supplies one capability assessment for every scoped device. Each assessment carries the exact hardware/software target tuple and evidence level. The contract's capability-assessment digest binds the set. Missing or uncertain capability records block validation; explicitly unsupported required functions invalidate it. The trusted collector remains responsible for hashing/canonicalizing the records and authenticating evidence provenance.
+
+
+## Deterministic plan compiler (initial FRR target)
+
+The `network-plan` crate accepts a typed routed-fabric intent, its Network Change Contract and the NCC validation context. It refuses to compile unless contract validation is `Valid`, the intent scope and declared payload digest match the contract, every scoped device has a satisfied exact-target capability assessment, and the topology passes address, interface and graph checks.
+
+The first compiler target is FRRouting eBGP over an explicit point-to-point IPv4 fabric. It emits stable per-device configurations with explicit inbound and outbound prefix filters for fabric loopbacks. It does not configure or contact devices. Canonical plan bytes are deterministic and are hashed by the trusted evidence collector rather than by a duplicate in-crate SHA-256 implementation.
+
+The compiler compares the intent's declared payload digest with the NCC digest but does not recompute it. The intent-ingestion boundary must hash canonical intent bytes and verify this binding before the plan can be considered by a later execution stage.
