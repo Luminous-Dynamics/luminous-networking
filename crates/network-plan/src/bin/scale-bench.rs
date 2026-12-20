@@ -21,7 +21,10 @@ use network_contract::{
     Authority, AuthorityEvidence, AuthorityStatus, Canary, Intent, Issuer, NetworkChangeContract,
     Preconditions, RiskBound, Scope, ValidationContext, Verification,
 };
-use network_plan::{compile, LinkEndpoint, LinkIntent, LoopbackPool, NetworkIntent, RouterIntent};
+use network_plan::{
+    compile, BgpRole, LinkEndpoint, LinkIntent, LoopbackPool, NetworkIntent,
+    RouteOriginAuthorization, RouterIntent,
+};
 
 #[derive(Debug)]
 struct Options {
@@ -115,10 +118,18 @@ fn build_case(
 ) {
     let site_id = "site-benchmark".to_string();
     let service_id = "routed-fabric".to_string();
-    let requirement = CapabilityRequirement {
-        capability_id: "bgp".into(),
+    let requirements = [
+        "bgp",
+        "bgp-rfc8212-explicit-policy",
+        "bgp-rfc9234-role-otc",
+        "bgp-peer-specific-prefix-policy",
+    ]
+    .into_iter()
+    .map(|capability_id| CapabilityRequirement {
+        capability_id: capability_id.into(),
         minimum_evidence_level: EvidenceLevel::SoftwareLab,
-    };
+    })
+    .collect::<Vec<_>>();
 
     let mut routers = Vec::with_capacity(count);
     let mut device_ids = Vec::with_capacity(count);
@@ -140,22 +151,20 @@ fn build_case(
         });
         device_ids.push(device_id.clone());
 
-        let record = CapabilityRecord {
-            target: device_target.clone(),
-            capability_id: "bgp".into(),
-            status: CapabilityStatus::Verified,
-            evidence_level: Some(EvidenceLevel::SoftwareLab),
-            evidence_digest: Some("a".repeat(64)),
-            source_reference: Some(format!("synthetic-benchmark-{index}")),
-            observed_at_unix: Some(100),
-            expires_at_unix: Some(10_000),
-        };
-        assessments.push(assess(
-            &device_target,
-            std::slice::from_ref(&requirement),
-            &[record],
-            200,
-        ));
+        let records = requirements
+            .iter()
+            .map(|requirement| CapabilityRecord {
+                target: device_target.clone(),
+                capability_id: requirement.capability_id.clone(),
+                status: CapabilityStatus::Verified,
+                evidence_level: Some(EvidenceLevel::SoftwareLab),
+                evidence_digest: Some("a".repeat(64)),
+                source_reference: Some(format!("synthetic-benchmark-{index}")),
+                observed_at_unix: Some(100),
+                expires_at_unix: Some(10_000),
+            })
+            .collect::<Vec<_>>();
+        assessments.push(assess(&device_target, &requirements, &records, 200));
     }
 
     // A ring gives every router two interfaces, unique /30 links, and a
@@ -179,6 +188,8 @@ fn build_case(
                 address: remote,
                 prefix_len: 30,
             },
+            a_role: BgpRole::Peer,
+            b_role: BgpRole::Peer,
         });
     }
 
@@ -201,6 +212,15 @@ fn build_case(
                 prefix_len: 16,
             },
         ],
+        route_origins: routers
+            .iter()
+            .map(|router| RouteOriginAuthorization {
+                device_id: router.device_id.clone(),
+                prefix: router.loopback,
+                prefix_len: 32,
+                origin_asn: router.autonomous_system,
+            })
+            .collect(),
         routers,
         links,
     };
@@ -228,7 +248,12 @@ fn build_case(
         },
         preconditions: Preconditions {
             observed_state_digest: observed_state_digest.clone(),
-            required_capabilities: vec!["bgp".into()],
+            required_capabilities: vec![
+                "bgp".into(),
+                "bgp-rfc8212-explicit-policy".into(),
+                "bgp-rfc9234-role-otc".into(),
+                "bgp-peer-specific-prefix-policy".into(),
+            ],
             capability_assessment_digest: capability_assessment_digest.clone(),
         },
         risk_bound: RiskBound {
