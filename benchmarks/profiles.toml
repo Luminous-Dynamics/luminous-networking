@@ -97,13 +97,13 @@ report = ["telemetry_export_delay_ms", "telemetry_sample_loss_ppm", "forwarding_
 [profile.intent_compile_scaling]
 class = "software_lab"
 dut_role = "network-intent-compiler"
-methodology = "synthetic connected IPv4 ring; repeated real network-plan compile; dependency-free harness"
+methodology = "synthetic connected IPv4 ring; repeated real network-plan compile; four equivalent input orderings; dependency-free harness"
 router_counts = [3, 10, 100, 1000]
 stretch_router_counts = [5000, 10000]
 minimum_repetitions = 30
-report = ["compile_latency_p50_ns", "compile_latency_p95_ns", "compile_latency_p99_ns", "process_peak_rss_bytes", "canonical_plan_bytes", "devices_compiled_per_second", "router_count", "link_count", "loopback_pool_count"]
+report = ["compile_latency_p50_ns", "compile_latency_p95_ns", "compile_latency_p99_ns", "process_peak_rss_bytes", "canonical_plan_bytes", "devices_compiled_per_second", "router_count", "link_count", "loopback_pool_count", "metamorphic_mutation_variants"]
 timed_phase = "end_to_end_compile_and_canonicalization"
-notes = "Synthetic software-only workload. 5000/10000 routers are stretch profiles, not supported-product claims. Record CPU, RAM, OS, Rust toolchain and exact commit separately."
+notes = "Synthetic software-only workload. Each run mutates equivalent input ordering before timing. 5000/10000 routers are stretch profiles, not supported-product claims. Record CPU, RAM, OS, Rust toolchain and exact commit separately."
 
 [profile.intent_compile_determinism]
 class = "software_lab"

@@ -65,7 +65,7 @@ jobs:
         run: cargo test --workspace --locked --offline
 
       - name: Compiler benchmark harness smoke test
-        run: cargo run --locked --offline -p network-plan --bin scale-bench -- --counts 3 --repetitions 2
+        run: cargo run --locked --offline -p network-plan --bin scale-bench -- --counts 3 --repetitions 4
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked --offline -- -D warnings

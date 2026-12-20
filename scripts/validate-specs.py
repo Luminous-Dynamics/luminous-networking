@@ -100,7 +100,8 @@ require(
 )
 require(
     "compile_latency_p99_ns" in scale_profile["report"]
-    and "canonical_plan_bytes" in scale_profile["report"],
+    and "canonical_plan_bytes" in scale_profile["report"]
+    and "metamorphic_mutation_variants" in scale_profile["report"],
     "intent compiler scaling records latency and output growth",
 )
 determinism_profile = profiles["profile"]["intent_compile_determinism"]

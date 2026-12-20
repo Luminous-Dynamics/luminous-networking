@@ -191,10 +191,16 @@ fn build_case(
         payload_digest: payload_digest.clone(),
         site_ids: vec![site_id.clone()],
         service_ids: vec![service_id.clone()],
-        loopback_pools: vec![LoopbackPool {
-            network: Ipv4Addr::new(192, 0, 0, 0),
-            prefix_len: 16,
-        }],
+        loopback_pools: vec![
+            LoopbackPool {
+                network: Ipv4Addr::new(192, 0, 0, 0),
+                prefix_len: 16,
+            },
+            LoopbackPool {
+                network: Ipv4Addr::new(198, 19, 0, 0),
+                prefix_len: 16,
+            },
+        ],
         routers,
         links,
     };
@@ -285,15 +291,32 @@ fn run_count(count: usize, repetitions: usize) -> Result<String, Box<dyn Error>>
 
     let mut samples = Vec::with_capacity(repetitions);
     let mut canonical_plan: Option<Vec<u8>> = None;
-    for _ in 0..repetitions {
+    for repetition in 0..repetitions {
+        // Apply semantically equivalent order transformations outside the
+        // timed region. The canonical plan must remain byte-for-byte stable.
+        let mut variant = intent.clone();
+        match repetition % 4 {
+            0 => {}
+            1 => variant.routers.reverse(),
+            2 => variant.links.reverse(),
+            _ => {
+                variant.routers.reverse();
+                variant.links.reverse();
+                for link in &mut variant.links {
+                    std::mem::swap(&mut link.a, &mut link.b);
+                }
+                variant.loopback_pools.reverse();
+            }
+        }
+
         let started = Instant::now();
-        let plan = compile(&intent, &contract, &context)?;
+        let plan = compile(&variant, &contract, &context)?;
         let elapsed = started.elapsed().as_nanos();
         let bytes = plan.canonical_bytes();
         if let Some(previous) = &canonical_plan {
             if previous != &bytes {
                 return Err(io::Error::other(format!(
-                    "canonical plan changed between identical compile repetitions at {count} routers"
+                    "canonical plan changed under equivalent input ordering at {count} routers, repetition {repetition}"
                 ))
                 .into());
             }
@@ -321,8 +344,9 @@ fn run_count(count: usize, repetitions: usize) -> Result<String, Box<dyn Error>>
 
     Ok(format!(
         concat!(
-            "{{\"router_count\":{},\"link_count\":{},\"loopback_pool_count\":1,",
-            "\"repetitions\":{},\"compile_latency_ns\":{{\"p50\":{},\"p95\":{},",
+            "{{\"router_count\":{},\"link_count\":{},\"loopback_pool_count\":2,",
+            "\"repetitions\":{},\"metamorphic_mutation_variants\":4,",
+            "\"compile_latency_ns\":{{\"p50\":{},\"p95\":{},",
             "\"p99\":{},\"samples\":[{}]}},\"canonical_plan_bytes\":{},",
             "\"devices_compiled_per_second\":{:.3}}}"
         ),

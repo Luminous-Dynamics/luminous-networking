@@ -1129,6 +1129,7 @@ mod tests {
         let mut reordered = intent();
         reordered.routers.reverse();
         reordered.links.reverse();
+        reordered.loopback_pools.reverse();
         for link in &mut reordered.links {
             std::mem::swap(&mut link.a, &mut link.b);
         }
