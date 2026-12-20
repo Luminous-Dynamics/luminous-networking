@@ -193,8 +193,14 @@ fn valid_hostname(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        && value.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
-        && value.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric)
+        && value
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
+        && value
+            .as_bytes()
+            .last()
+            .is_some_and(u8::is_ascii_alphanumeric)
 }
 
 fn valid_interface_name(value: &str) -> bool {
@@ -487,7 +493,12 @@ fn validate_topology(
 
     for peers in peer_ports.values_mut() {
         peers.sort_by(|left, right| {
-            (&left.interface, &left.peer_device_id, left.peer_asn, left.peer_address)
+            (
+                &left.interface,
+                &left.peer_device_id,
+                left.peer_asn,
+                left.peer_address,
+            )
                 .cmp(&(
                     &right.interface,
                     &right.peer_device_id,
@@ -500,11 +511,7 @@ fn validate_topology(
     Ok(peer_ports)
 }
 
-fn render_frr(
-    router: &RouterIntent,
-    peers: &[PeerPort],
-    fabric_loopbacks: &[Ipv4Addr],
-) -> String {
+fn render_frr(router: &RouterIntent, peers: &[PeerPort], fabric_loopbacks: &[Ipv4Addr]) -> String {
     let mut output = String::new();
     output.push_str("frr version 10.7.1\n");
     output.push_str("frr defaults traditional\n");
@@ -598,7 +605,10 @@ fn json_string(value: &str) -> String {
 }
 
 fn optional_json(value: &Option<String>) -> String {
-    value.as_deref().map(json_string).unwrap_or_else(|| "null".into())
+    value
+        .as_deref()
+        .map(json_string)
+        .unwrap_or_else(|| "null".into())
 }
 
 fn target_json(target: &TargetIdentity) -> String {
@@ -733,8 +743,11 @@ pub fn compile(
 
     let mut routers: Vec<&RouterIntent> = intent.routers.iter().collect();
     routers.sort_by(|left, right| left.device_id.cmp(&right.device_id));
-    let mut fabric_loopbacks: Vec<Ipv4Addr> =
-        intent.routers.iter().map(|router| router.loopback).collect();
+    let mut fabric_loopbacks: Vec<Ipv4Addr> = intent
+        .routers
+        .iter()
+        .map(|router| router.loopback)
+        .collect();
     fabric_loopbacks.sort();
 
     let mut devices = Vec::with_capacity(routers.len());
@@ -882,7 +895,9 @@ mod tests {
         ValidationContext {
             now_unix: 200,
             authority: grant,
-            observed_state_digest: Some("dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"),
+            observed_state_digest: Some(
+                "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            ),
             capability_assessments: Some(assessments),
             capability_assessment_digest: Some(digest),
         }
