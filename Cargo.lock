@@ -16,3 +16,11 @@ version = "0.1.0"
 dependencies = [
  "network-capability",
 ]
+
+[[package]]
+name = "network-plan"
+version = "0.1.0"
+dependencies = [
+ "network-capability",
+ "network-contract",
+]

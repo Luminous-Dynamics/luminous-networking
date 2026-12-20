@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/netqual", "crates/network-contract", "crates/network-capability"]
+members = ["crates/netqual", "crates/network-contract", "crates/network-capability", "crates/network-plan"]
 
 [workspace.package]
 edition = "2021"

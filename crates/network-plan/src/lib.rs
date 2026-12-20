@@ -1,0 +1,1157 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! Pure, deterministic network-intent compiler for the initial FRR target.
+//!
+//! The compiler validates the Network Change Contract and consumes its
+//! per-device capability assessments before rendering configuration. It
+//! never contacts devices, writes files, changes routes or applies plans.
+//!
+//! Intent and evidence digests are compared to the contract but not recomputed
+//! here. A trusted evidence adapter must hash canonical bytes and authenticate
+//! receipts before a later execution stage accepts this plan.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::fmt;
+use std::net::Ipv4Addr;
+
+use network_capability::{AssessmentOutcome, FindingOutcome, TargetIdentity};
+use network_contract::{
+    validate, NetworkChangeContract, ValidationContext, ValidationReport, ValidationStatus,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetworkIntent {
+    pub intent_id: String,
+    pub intent_type: String,
+    pub payload_digest: String,
+    pub site_ids: Vec<String>,
+    pub service_ids: Vec<String>,
+    pub routers: Vec<RouterIntent>,
+    pub links: Vec<LinkIntent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RouterIntent {
+    pub device_id: String,
+    pub site_id: String,
+    pub hostname: String,
+    pub autonomous_system: u32,
+    pub router_id: Ipv4Addr,
+    pub loopback: Ipv4Addr,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkEndpoint {
+    pub device_id: String,
+    pub interface: String,
+    pub address: Ipv4Addr,
+    pub prefix_len: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkIntent {
+    pub a: LinkEndpoint,
+    pub b: LinkEndpoint,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DevicePlan {
+    pub device_id: String,
+    pub site_id: String,
+    pub hostname: String,
+    pub target: TargetIdentity,
+    pub nos: String,
+    pub configuration: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompiledPlan {
+    pub plan_version: String,
+    pub intent_id: String,
+    pub intent_type: String,
+    pub intent_digest: String,
+    pub capability_assessment_digest: String,
+    pub devices: Vec<DevicePlan>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompileError {
+    ContractRejected {
+        status: ValidationStatus,
+        findings: Vec<String>,
+    },
+    IntentInvalid(String),
+    TopologyInvalid(String),
+    CapabilityUnavailable(String),
+}
+
+impl fmt::Display for CompileError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ContractRejected { status, findings } => write!(
+                formatter,
+                "network change contract rejected ({status:?}): {}",
+                findings.join("; ")
+            ),
+            Self::IntentInvalid(reason) => write!(formatter, "network intent invalid: {reason}"),
+            Self::TopologyInvalid(reason) => {
+                write!(formatter, "network topology invalid: {reason}")
+            }
+            Self::CapabilityUnavailable(reason) => {
+                write!(formatter, "required capability unavailable: {reason}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for CompileError {}
+
+#[derive(Debug, Clone)]
+struct PeerPort {
+    interface: String,
+    local_address: Ipv4Addr,
+    prefix_len: u8,
+    peer_device_id: String,
+    peer_address: Ipv4Addr,
+    peer_asn: u32,
+}
+
+fn nonempty(value: &str) -> bool {
+    !value.trim().is_empty()
+}
+
+fn valid_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn same_set(left: &[String], right: &[String]) -> bool {
+    let left_set: BTreeSet<&str> = left.iter().map(String::as_str).collect();
+    let right_set: BTreeSet<&str> = right.iter().map(String::as_str).collect();
+    left_set.len() == left.len() && right_set.len() == right.len() && left_set == right_set
+}
+
+fn validate_identifiers(
+    intent: &NetworkIntent,
+    contract: &NetworkChangeContract,
+) -> Result<(), CompileError> {
+    if !nonempty(&intent.intent_id) || intent.intent_id.len() > 128 {
+        return Err(CompileError::IntentInvalid(
+            "intent_id must be non-empty and at most 128 bytes".into(),
+        ));
+    }
+    if intent.intent_type != contract.intent.intent_type {
+        return Err(CompileError::IntentInvalid(
+            "intent_type does not match the authorized contract".into(),
+        ));
+    }
+    if !valid_sha256_hex(&intent.payload_digest) {
+        return Err(CompileError::IntentInvalid(
+            "payload_digest is not a 64-character SHA-256 hex value".into(),
+        ));
+    }
+    if intent.payload_digest != contract.intent.payload_digest {
+        return Err(CompileError::IntentInvalid(
+            "payload_digest does not match the authorized contract".into(),
+        ));
+    }
+    if !same_set(&intent.site_ids, &contract.scope.sites) {
+        return Err(CompileError::IntentInvalid(
+            "intent site set does not match the authorized scope".into(),
+        ));
+    }
+    if !same_set(&intent.service_ids, &contract.scope.services) {
+        return Err(CompileError::IntentInvalid(
+            "intent service set does not match the authorized scope".into(),
+        ));
+    }
+
+    let device_ids: Vec<String> = intent
+        .routers
+        .iter()
+        .map(|router| router.device_id.clone())
+        .collect();
+    if !same_set(&device_ids, &contract.scope.devices) {
+        return Err(CompileError::IntentInvalid(
+            "intent device set does not match the authorized scope".into(),
+        ));
+    }
+    if intent.routers.len() < 2 {
+        return Err(CompileError::IntentInvalid(
+            "at least two routers are required".into(),
+        ));
+    }
+    if intent.links.is_empty() {
+        return Err(CompileError::IntentInvalid(
+            "at least one point-to-point link is required".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn valid_hostname(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 63
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        && value.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+        && value.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric)
+}
+
+fn valid_interface_name(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 15
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+        && value != "lo"
+}
+
+fn valid_unicast(address: Ipv4Addr) -> bool {
+    !address.is_unspecified()
+        && !address.is_multicast()
+        && !address.is_loopback()
+        && !address.is_link_local()
+        && !address.is_broadcast()
+}
+
+fn network_address(address: Ipv4Addr, prefix_len: u8) -> u32 {
+    let mask = u32::MAX << (32 - u32::from(prefix_len));
+    u32::from(address) & mask
+}
+
+fn subnet_range(endpoint: &LinkEndpoint) -> (u32, u32) {
+    let start = network_address(endpoint.address, endpoint.prefix_len);
+    let size = 1u32 << (32 - u32::from(endpoint.prefix_len));
+    (start, start + size - 1)
+}
+
+fn validate_endpoint(endpoint: &LinkEndpoint) -> Result<(), CompileError> {
+    if !nonempty(&endpoint.device_id) {
+        return Err(CompileError::TopologyInvalid(
+            "link endpoint device_id is empty".into(),
+        ));
+    }
+    if !valid_interface_name(&endpoint.interface) {
+        return Err(CompileError::TopologyInvalid(format!(
+            "invalid or reserved interface name: {}",
+            endpoint.interface
+        )));
+    }
+    if !matches!(endpoint.prefix_len, 30 | 31) {
+        return Err(CompileError::TopologyInvalid(format!(
+            "link {} on {} must use a /30 or /31 point-to-point prefix",
+            endpoint.interface, endpoint.device_id
+        )));
+    }
+    if !valid_unicast(endpoint.address) {
+        return Err(CompileError::TopologyInvalid(format!(
+            "link address {} is not a permitted unicast address",
+            endpoint.address
+        )));
+    }
+    if endpoint.prefix_len == 30 {
+        let host_bits = u32::from(endpoint.address) & 0b11;
+        if host_bits == 0 || host_bits == 3 {
+            return Err(CompileError::TopologyInvalid(format!(
+                "link address {} is the network or broadcast address of its /30",
+                endpoint.address
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_topology(
+    intent: &NetworkIntent,
+) -> Result<BTreeMap<String, Vec<PeerPort>>, CompileError> {
+    let mut routers = BTreeMap::new();
+    let mut hostnames = BTreeSet::new();
+    let mut asns = BTreeSet::new();
+    let mut router_ids = BTreeSet::new();
+    let mut loopbacks = BTreeSet::new();
+
+    for router in &intent.routers {
+        if !nonempty(&router.device_id) || !nonempty(&router.site_id) {
+            return Err(CompileError::IntentInvalid(
+                "router device_id and site_id must be non-empty".into(),
+            ));
+        }
+        if !valid_hostname(&router.hostname) {
+            return Err(CompileError::IntentInvalid(format!(
+                "invalid hostname: {}",
+                router.hostname
+            )));
+        }
+        if router.autonomous_system == 0 {
+            return Err(CompileError::IntentInvalid(format!(
+                "router {} has reserved ASN 0",
+                router.device_id
+            )));
+        }
+        if !valid_unicast(router.router_id) || !valid_unicast(router.loopback) {
+            return Err(CompileError::IntentInvalid(format!(
+                "router {} has an invalid router-id or loopback",
+                router.device_id
+            )));
+        }
+        if !hostnames.insert(router.hostname.as_str()) {
+            return Err(CompileError::IntentInvalid(format!(
+                "duplicate hostname: {}",
+                router.hostname
+            )));
+        }
+        if !asns.insert(router.autonomous_system) {
+            return Err(CompileError::IntentInvalid(format!(
+                "initial eBGP compiler requires unique ASNs; duplicate ASN {}",
+                router.autonomous_system
+            )));
+        }
+        if !router_ids.insert(router.router_id) {
+            return Err(CompileError::IntentInvalid(format!(
+                "duplicate BGP router-id: {}",
+                router.router_id
+            )));
+        }
+        if !loopbacks.insert(router.loopback) {
+            return Err(CompileError::IntentInvalid(format!(
+                "duplicate loopback address: {}",
+                router.loopback
+            )));
+        }
+        if routers.insert(router.device_id.as_str(), router).is_some() {
+            return Err(CompileError::IntentInvalid(format!(
+                "duplicate device_id: {}",
+                router.device_id
+            )));
+        }
+    }
+
+    let allowed_sites: BTreeSet<&str> = intent.site_ids.iter().map(String::as_str).collect();
+    if intent
+        .routers
+        .iter()
+        .any(|router| !allowed_sites.contains(router.site_id.as_str()))
+    {
+        return Err(CompileError::IntentInvalid(
+            "router references a site outside the intent site set".into(),
+        ));
+    }
+
+    let mut interfaces = BTreeSet::new();
+    let mut addresses = BTreeSet::new();
+    let mut subnet_ranges: Vec<(u32, u32)> = Vec::new();
+    let mut adjacency: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut peer_ports: BTreeMap<String, Vec<PeerPort>> = BTreeMap::new();
+    let mut seen_links = BTreeSet::new();
+
+    for link in &intent.links {
+        validate_endpoint(&link.a)?;
+        validate_endpoint(&link.b)?;
+        if link.a.device_id == link.b.device_id {
+            return Err(CompileError::TopologyInvalid(
+                "a link cannot connect a router to itself".into(),
+            ));
+        }
+        if !routers.contains_key(link.a.device_id.as_str())
+            || !routers.contains_key(link.b.device_id.as_str())
+        {
+            return Err(CompileError::TopologyInvalid(
+                "link references a device outside the intent".into(),
+            ));
+        }
+        if link.a.prefix_len != link.b.prefix_len {
+            return Err(CompileError::TopologyInvalid(
+                "point-to-point endpoints must use the same prefix length".into(),
+            ));
+        }
+        if link.a.address == link.b.address {
+            return Err(CompileError::TopologyInvalid(
+                "point-to-point endpoints cannot share an IPv4 address".into(),
+            ));
+        }
+        if network_address(link.a.address, link.a.prefix_len)
+            != network_address(link.b.address, link.b.prefix_len)
+        {
+            return Err(CompileError::TopologyInvalid(
+                "point-to-point endpoint addresses are not in the same subnet".into(),
+            ));
+        }
+
+        let range = subnet_range(&link.a);
+        if subnet_ranges
+            .iter()
+            .any(|(start, end)| range.0 <= *end && *start <= range.1)
+        {
+            return Err(CompileError::TopologyInvalid(
+                "point-to-point subnets overlap".into(),
+            ));
+        }
+        subnet_ranges.push(range);
+
+        for endpoint in [&link.a, &link.b] {
+            if !interfaces.insert((endpoint.device_id.as_str(), endpoint.interface.as_str())) {
+                return Err(CompileError::TopologyInvalid(format!(
+                    "interface {} is assigned more than once on {}",
+                    endpoint.interface, endpoint.device_id
+                )));
+            }
+            if !addresses.insert(endpoint.address) {
+                return Err(CompileError::TopologyInvalid(format!(
+                    "IPv4 address {} is assigned more than once",
+                    endpoint.address
+                )));
+            }
+        }
+
+        let mut ends = [
+            format!("{}:{}", link.a.device_id, link.a.interface),
+            format!("{}:{}", link.b.device_id, link.b.interface),
+        ];
+        ends.sort();
+        if !seen_links.insert((ends[0].clone(), ends[1].clone())) {
+            return Err(CompileError::TopologyInvalid(
+                "duplicate point-to-point link".into(),
+            ));
+        }
+
+        let router_a = routers[link.a.device_id.as_str()];
+        let router_b = routers[link.b.device_id.as_str()];
+        adjacency
+            .entry(router_a.device_id.as_str())
+            .or_default()
+            .insert(router_b.device_id.as_str());
+        adjacency
+            .entry(router_b.device_id.as_str())
+            .or_default()
+            .insert(router_a.device_id.as_str());
+
+        peer_ports
+            .entry(router_a.device_id.clone())
+            .or_default()
+            .push(PeerPort {
+                interface: link.a.interface.clone(),
+                local_address: link.a.address,
+                prefix_len: link.a.prefix_len,
+                peer_device_id: router_b.device_id.clone(),
+                peer_address: link.b.address,
+                peer_asn: router_b.autonomous_system,
+            });
+        peer_ports
+            .entry(router_b.device_id.clone())
+            .or_default()
+            .push(PeerPort {
+                interface: link.b.interface.clone(),
+                local_address: link.b.address,
+                prefix_len: link.b.prefix_len,
+                peer_device_id: router_a.device_id.clone(),
+                peer_address: link.a.address,
+                peer_asn: router_a.autonomous_system,
+            });
+    }
+
+    for router in &intent.routers {
+        if !peer_ports.contains_key(&router.device_id) {
+            return Err(CompileError::TopologyInvalid(format!(
+                "router {} has no point-to-point links",
+                router.device_id
+            )));
+        }
+        for address in [router.router_id, router.loopback] {
+            if subnet_ranges.iter().any(|(start, end)| {
+                let value = u32::from(address);
+                value >= *start && value <= *end
+            }) {
+                return Err(CompileError::TopologyInvalid(format!(
+                    "router {} router-id or loopback overlaps a point-to-point subnet",
+                    router.device_id
+                )));
+            }
+        }
+    }
+
+    let start = intent.routers[0].device_id.as_str();
+    let mut visited = BTreeSet::new();
+    let mut queue = VecDeque::from([start]);
+    while let Some(device_id) = queue.pop_front() {
+        if visited.insert(device_id) {
+            if let Some(neighbors) = adjacency.get(device_id) {
+                queue.extend(neighbors.iter().copied());
+            }
+        }
+    }
+    if visited.len() != intent.routers.len() {
+        return Err(CompileError::TopologyInvalid(
+            "initial FRR plan requires a connected topology".into(),
+        ));
+    }
+
+    for peers in peer_ports.values_mut() {
+        peers.sort_by(|left, right| {
+            (&left.interface, &left.peer_device_id, left.peer_asn, left.peer_address)
+                .cmp(&(
+                    &right.interface,
+                    &right.peer_device_id,
+                    right.peer_asn,
+                    right.peer_address,
+                ))
+        });
+    }
+
+    Ok(peer_ports)
+}
+
+fn render_frr(
+    router: &RouterIntent,
+    peers: &[PeerPort],
+    fabric_loopbacks: &[Ipv4Addr],
+) -> String {
+    let mut output = String::new();
+    output.push_str("frr version 10.7.1\n");
+    output.push_str("frr defaults traditional\n");
+    output.push_str(&format!("hostname {}\n", router.hostname));
+    output.push_str("service integrated-vtysh-config\n");
+    output.push_str("!\n");
+    output.push_str("ip forwarding\n");
+    output.push_str("!\n");
+    output.push_str("interface lo\n");
+    output.push_str(&format!(" ip address {}/32\n", router.loopback));
+    output.push_str("!\n");
+
+    for peer in peers {
+        output.push_str(&format!("interface {}\n", peer.interface));
+        output.push_str(&format!(
+            " ip address {}/{}\n",
+            peer.local_address, peer.prefix_len
+        ));
+        output.push_str(" no shutdown\n");
+        output.push_str("!\n");
+    }
+
+    for (index, prefix) in fabric_loopbacks.iter().enumerate() {
+        output.push_str(&format!(
+            "ip prefix-list LUMINOUS-OUT seq {} permit {}/32\n",
+            (index + 1) * 10,
+            prefix
+        ));
+    }
+    output.push_str("!\n");
+    let inbound: Vec<Ipv4Addr> = fabric_loopbacks
+        .iter()
+        .copied()
+        .filter(|prefix| *prefix != router.loopback)
+        .collect();
+    for (index, prefix) in inbound.iter().enumerate() {
+        output.push_str(&format!(
+            "ip prefix-list LUMINOUS-IN seq {} permit {}/32\n",
+            (index + 1) * 10,
+            prefix
+        ));
+    }
+    output.push_str("!\n");
+
+    output.push_str(&format!("router bgp {}\n", router.autonomous_system));
+    output.push_str(&format!(" bgp router-id {}\n", router.router_id));
+    for peer in peers {
+        output.push_str(&format!(
+            " neighbor {} remote-as {}\n",
+            peer.peer_address, peer.peer_asn
+        ));
+    }
+    output.push_str(" address-family ipv4 unicast\n");
+    output.push_str(&format!("  network {}/32\n", router.loopback));
+    for peer in peers {
+        output.push_str(&format!("  neighbor {} activate\n", peer.peer_address));
+        output.push_str(&format!(
+            "  neighbor {} prefix-list LUMINOUS-IN in\n",
+            peer.peer_address
+        ));
+        output.push_str(&format!(
+            "  neighbor {} prefix-list LUMINOUS-OUT out\n",
+            peer.peer_address
+        ));
+    }
+    output.push_str(" exit-address-family\n");
+    output.push_str("!\n");
+    output.push_str("line vty\n");
+    output.push('!');
+    output
+}
+
+fn json_string(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len() + 2);
+    escaped.push('"');
+    for character in value.chars() {
+        match character {
+            '"' => escaped.push_str("\\\""),
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            character if (character as u32) < 0x20 => {
+                escaped.push_str(&format!("\\u{:04x}", character as u32));
+            }
+            character => escaped.push(character),
+        }
+    }
+    escaped.push('"');
+    escaped
+}
+
+fn optional_json(value: &Option<String>) -> String {
+    value.as_deref().map(json_string).unwrap_or_else(|| "null".into())
+}
+
+fn target_json(target: &TargetIdentity) -> String {
+    format!(
+        concat!(
+            "{{\"platform_id\":{},\"vendor\":{},\"model\":{},",
+            "\"board_revision\":{},\"forwarding_silicon\":{},",
+            "\"firmware_version\":{},\"nos_name\":{},\"nos_version\":{},",
+            "\"kernel_version\":{},\"driver_version\":{},\"sdk_version\":{},",
+            "\"sai_version\":{}}}"
+        ),
+        json_string(&target.platform_id),
+        json_string(&target.vendor),
+        json_string(&target.model),
+        json_string(&target.board_revision),
+        json_string(&target.forwarding_silicon),
+        optional_json(&target.firmware_version),
+        json_string(&target.nos_name),
+        json_string(&target.nos_version),
+        optional_json(&target.kernel_version),
+        json_string(&target.driver_version),
+        optional_json(&target.sdk_version),
+        optional_json(&target.sai_version),
+    )
+}
+
+impl CompiledPlan {
+    /// Deterministic JSON bytes with fixed key and device ordering.
+    /// Hash these exact bytes with the trusted evidence collector.
+    pub fn canonical_bytes(&self) -> Vec<u8> {
+        let mut output = String::new();
+        output.push_str("{\"plan_version\":");
+        output.push_str(&json_string(&self.plan_version));
+        output.push_str(",\"intent_id\":");
+        output.push_str(&json_string(&self.intent_id));
+        output.push_str(",\"intent_type\":");
+        output.push_str(&json_string(&self.intent_type));
+        output.push_str(",\"intent_digest\":");
+        output.push_str(&json_string(&self.intent_digest));
+        output.push_str(",\"capability_assessment_digest\":");
+        output.push_str(&json_string(&self.capability_assessment_digest));
+        output.push_str(",\"devices\":[");
+        for (index, device) in self.devices.iter().enumerate() {
+            if index > 0 {
+                output.push(',');
+            }
+            output.push_str("{\"device_id\":");
+            output.push_str(&json_string(&device.device_id));
+            output.push_str(",\"site_id\":");
+            output.push_str(&json_string(&device.site_id));
+            output.push_str(",\"hostname\":");
+            output.push_str(&json_string(&device.hostname));
+            output.push_str(",\"nos\":");
+            output.push_str(&json_string(&device.nos));
+            output.push_str(",\"target\":");
+            output.push_str(&target_json(&device.target));
+            output.push_str(",\"configuration\":");
+            output.push_str(&json_string(&device.configuration));
+            output.push('}');
+        }
+        output.push_str("]}");
+        output.into_bytes()
+    }
+}
+
+/// Validate, capability-gate and render a pure FRR plan.
+/// This function never mutates or contacts a device.
+pub fn compile(
+    intent: &NetworkIntent,
+    contract: &NetworkChangeContract,
+    context: &ValidationContext<'_>,
+) -> Result<CompiledPlan, CompileError> {
+    let report: ValidationReport = validate(contract, context);
+    if report.status != ValidationStatus::Valid {
+        return Err(CompileError::ContractRejected {
+            status: report.status,
+            findings: report.findings,
+        });
+    }
+
+    validate_identifiers(intent, contract)?;
+    let peer_ports = validate_topology(intent)?;
+    let assessments = context.capability_assessments.ok_or_else(|| {
+        CompileError::CapabilityUnavailable("capability assessment set is absent".into())
+    })?;
+
+    let mut targets = BTreeMap::new();
+    for router in &intent.routers {
+        let matching: Vec<_> = assessments
+            .iter()
+            .filter(|assessment| assessment.target.platform_id == router.device_id)
+            .collect();
+        if matching.len() != 1 {
+            return Err(CompileError::CapabilityUnavailable(format!(
+                "expected exactly one capability assessment for {}",
+                router.device_id
+            )));
+        }
+        let assessment = matching[0];
+        if assessment.outcome != AssessmentOutcome::Satisfied {
+            return Err(CompileError::CapabilityUnavailable(format!(
+                "capability assessment for {} is not satisfied",
+                router.device_id
+            )));
+        }
+        if !assessment.target.is_complete() {
+            return Err(CompileError::CapabilityUnavailable(format!(
+                "capability target identity is incomplete for {}",
+                router.device_id
+            )));
+        }
+        for required in &contract.preconditions.required_capabilities {
+            let Some(finding) = assessment
+                .findings
+                .iter()
+                .find(|finding| finding.capability_id == *required)
+            else {
+                return Err(CompileError::CapabilityUnavailable(format!(
+                    "required capability {} is missing on {}",
+                    required, router.device_id
+                )));
+            };
+            if finding.outcome != FindingOutcome::Satisfied {
+                return Err(CompileError::CapabilityUnavailable(format!(
+                    "required capability {} is not satisfied on {}: {}",
+                    required, router.device_id, finding.reason
+                )));
+            }
+        }
+        targets.insert(router.device_id.as_str(), assessment.target.clone());
+    }
+
+    let mut routers: Vec<&RouterIntent> = intent.routers.iter().collect();
+    routers.sort_by(|left, right| left.device_id.cmp(&right.device_id));
+    let mut fabric_loopbacks: Vec<Ipv4Addr> =
+        intent.routers.iter().map(|router| router.loopback).collect();
+    fabric_loopbacks.sort();
+
+    let mut devices = Vec::with_capacity(routers.len());
+    for router in routers {
+        let peers = peer_ports.get(&router.device_id).ok_or_else(|| {
+            CompileError::TopologyInvalid(format!(
+                "peer-port inventory missing for {}",
+                router.device_id
+            ))
+        })?;
+        devices.push(DevicePlan {
+            device_id: router.device_id.clone(),
+            site_id: router.site_id.clone(),
+            hostname: router.hostname.clone(),
+            target: targets[router.device_id.as_str()].clone(),
+            nos: "frr".into(),
+            configuration: render_frr(router, peers, &fabric_loopbacks),
+        });
+    }
+
+    Ok(CompiledPlan {
+        plan_version: "0.1".into(),
+        intent_id: intent.intent_id.clone(),
+        intent_type: intent.intent_type.clone(),
+        intent_digest: intent.payload_digest.clone(),
+        capability_assessment_digest: contract.preconditions.capability_assessment_digest.clone(),
+        devices,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use network_capability::{
+        assess, CapabilityRecord, CapabilityRequirement, CapabilityStatus, EvidenceLevel,
+    };
+    use network_contract::{
+        Authority, AuthorityEvidence, AuthorityStatus, Canary, Intent, Issuer, Preconditions,
+        RiskBound, Rollback, Scope, Verification,
+    };
+
+    fn target(device_id: &str) -> TargetIdentity {
+        TargetIdentity {
+            platform_id: device_id.into(),
+            vendor: "Reference".into(),
+            model: "FRR-container".into(),
+            board_revision: "virtual".into(),
+            forwarding_silicon: "linux-kernel".into(),
+            firmware_version: None,
+            nos_name: "FRR".into(),
+            nos_version: "10.7.1".into(),
+            kernel_version: Some("6.12".into()),
+            driver_version: "veth".into(),
+            sdk_version: None,
+            sai_version: None,
+        }
+    }
+
+    fn assessments(status: CapabilityStatus) -> Vec<network_capability::CapabilityAssessment> {
+        let requirement = CapabilityRequirement {
+            capability_id: "bgp".into(),
+            minimum_evidence_level: EvidenceLevel::SoftwareLab,
+        };
+        ["router-a", "router-b", "router-c"]
+            .into_iter()
+            .map(|device_id| {
+                let device_target = target(device_id);
+                let record = CapabilityRecord {
+                    target: device_target.clone(),
+                    capability_id: "bgp".into(),
+                    status,
+                    evidence_level: Some(EvidenceLevel::SoftwareLab),
+                    evidence_digest: Some("a".repeat(64)),
+                    source_reference: Some(format!("lab-fixture-{device_id}")),
+                    observed_at_unix: Some(100),
+                    expires_at_unix: Some(10_000),
+                };
+                assess(&device_target, &[requirement.clone()], &[record], 200)
+            })
+            .collect()
+    }
+
+    fn contract() -> NetworkChangeContract {
+        NetworkChangeContract {
+            contract_id: "ncc-plan-test".into(),
+            schema_version: "0.1".into(),
+            created_at_unix: 100,
+            issuer: Issuer {
+                principal_id: "operator".into(),
+                key_id: "key-01".into(),
+            },
+            authority: Authority {
+                grant_id: "grant-01".into(),
+                scope_digest: "b".repeat(64),
+                expires_at_unix: 10_000,
+            },
+            scope: Scope {
+                sites: vec!["site-a".into()],
+                devices: vec!["router-a".into(), "router-b".into(), "router-c".into()],
+                services: vec!["routed-fabric".into()],
+            },
+            intent: Intent {
+                intent_type: "routed-fabric".into(),
+                payload_digest: "c".repeat(64),
+            },
+            preconditions: Preconditions {
+                observed_state_digest: "d".repeat(64),
+                required_capabilities: vec!["bgp".into()],
+                capability_assessment_digest: "e".repeat(64),
+            },
+            risk_bound: RiskBound {
+                max_devices: 3,
+                max_sites: 1,
+                max_affected_services: 1,
+            },
+            canary: Canary {
+                device_ids: vec!["router-a".into()],
+                promotion_policy_digest: "f".repeat(64),
+            },
+            rollback: Rollback {
+                known_good_state_digest: "1".repeat(64),
+                trigger_policy_digest: "2".repeat(64),
+            },
+            verification: Verification {
+                required_invariants: vec!["no-route-leak".into()],
+                observer_policy_digest: "3".repeat(64),
+            },
+        }
+    }
+
+    fn authority() -> AuthorityEvidence {
+        AuthorityEvidence {
+            status: AuthorityStatus::Verified,
+            grant_id: "grant-01".into(),
+            scope_digest: "b".repeat(64),
+            valid_until_unix: 10_000,
+        }
+    }
+
+    fn context<'a>(
+        grant: &'a AuthorityEvidence,
+        assessments: &'a [network_capability::CapabilityAssessment],
+        digest: &'a str,
+    ) -> ValidationContext<'a> {
+        ValidationContext {
+            now_unix: 200,
+            authority: grant,
+            observed_state_digest: Some("dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"),
+            capability_assessments: Some(assessments),
+            capability_assessment_digest: Some(digest),
+        }
+    }
+
+    fn intent() -> NetworkIntent {
+        NetworkIntent {
+            intent_id: "fabric-001".into(),
+            intent_type: "routed-fabric".into(),
+            payload_digest: "c".repeat(64),
+            site_ids: vec!["site-a".into()],
+            service_ids: vec!["routed-fabric".into()],
+            routers: vec![
+                RouterIntent {
+                    device_id: "router-a".into(),
+                    site_id: "site-a".into(),
+                    hostname: "r1".into(),
+                    autonomous_system: 65001,
+                    router_id: Ipv4Addr::new(192, 0, 2, 1),
+                    loopback: Ipv4Addr::new(192, 0, 2, 1),
+                },
+                RouterIntent {
+                    device_id: "router-b".into(),
+                    site_id: "site-a".into(),
+                    hostname: "r2".into(),
+                    autonomous_system: 65002,
+                    router_id: Ipv4Addr::new(192, 0, 2, 2),
+                    loopback: Ipv4Addr::new(192, 0, 2, 2),
+                },
+                RouterIntent {
+                    device_id: "router-c".into(),
+                    site_id: "site-a".into(),
+                    hostname: "r3".into(),
+                    autonomous_system: 65003,
+                    router_id: Ipv4Addr::new(192, 0, 2, 3),
+                    loopback: Ipv4Addr::new(192, 0, 2, 3),
+                },
+            ],
+            links: vec![
+                LinkIntent {
+                    a: LinkEndpoint {
+                        device_id: "router-a".into(),
+                        interface: "eth1".into(),
+                        address: Ipv4Addr::new(10, 0, 12, 1),
+                        prefix_len: 30,
+                    },
+                    b: LinkEndpoint {
+                        device_id: "router-b".into(),
+                        interface: "eth1".into(),
+                        address: Ipv4Addr::new(10, 0, 12, 2),
+                        prefix_len: 30,
+                    },
+                },
+                LinkIntent {
+                    a: LinkEndpoint {
+                        device_id: "router-b".into(),
+                        interface: "eth2".into(),
+                        address: Ipv4Addr::new(10, 0, 23, 2),
+                        prefix_len: 30,
+                    },
+                    b: LinkEndpoint {
+                        device_id: "router-c".into(),
+                        interface: "eth1".into(),
+                        address: Ipv4Addr::new(10, 0, 23, 3),
+                        prefix_len: 30,
+                    },
+                },
+                LinkIntent {
+                    a: LinkEndpoint {
+                        device_id: "router-c".into(),
+                        interface: "eth2".into(),
+                        address: Ipv4Addr::new(10, 0, 31, 3),
+                        prefix_len: 30,
+                    },
+                    b: LinkEndpoint {
+                        device_id: "router-a".into(),
+                        interface: "eth2".into(),
+                        address: Ipv4Addr::new(10, 0, 31, 1),
+                        prefix_len: 30,
+                    },
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn compiles_three_router_fabric_with_explicit_prefix_filters() {
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        let compiled = compile(
+            &intent(),
+            &contract(),
+            &context(&grant, &assessments, &"e".repeat(64)),
+        )
+        .expect("valid fabric intent compiles");
+        assert_eq!(compiled.devices.len(), 3);
+        assert_eq!(compiled.devices[0].device_id, "router-a");
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("neighbor 10.0.12.2 remote-as 65002"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("neighbor 10.0.31.3 remote-as 65003"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-IN in"));
+        assert!(compiled.devices[0]
+            .configuration
+            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-OUT out"));
+    }
+
+    #[test]
+    fn compiler_output_is_deterministic_under_input_reordering() {
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        let base = intent();
+        let first = compile(
+            &base,
+            &contract(),
+            &context(&grant, &assessments, &"e".repeat(64)),
+        )
+        .unwrap();
+        let mut reordered = intent();
+        reordered.routers.reverse();
+        reordered.links.reverse();
+        for link in &mut reordered.links {
+            std::mem::swap(&mut link.a, &mut link.b);
+        }
+        let second = compile(
+            &reordered,
+            &contract(),
+            &context(&grant, &assessments, &"e".repeat(64)),
+        )
+        .unwrap();
+        assert_eq!(first.canonical_bytes(), second.canonical_bytes());
+    }
+
+    #[test]
+    fn plan_is_blocked_when_authority_is_unavailable() {
+        let mut grant = authority();
+        grant.status = AuthorityStatus::Unavailable;
+        let assessments = assessments(CapabilityStatus::Verified);
+        let error = compile(
+            &intent(),
+            &contract(),
+            &context(&grant, &assessments, &"e".repeat(64)),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            CompileError::ContractRejected {
+                status: ValidationStatus::Inconclusive,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn unsupported_capability_blocks_plan() {
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Unsupported);
+        let error = compile(
+            &intent(),
+            &contract(),
+            &context(&grant, &assessments, &"e".repeat(64)),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            CompileError::ContractRejected {
+                status: ValidationStatus::Invalid,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn mismatched_intent_digest_blocks_plan() {
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        let mut changed = intent();
+        changed.payload_digest = "9".repeat(64);
+        assert!(matches!(
+            compile(
+                &changed,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
+            Err(CompileError::IntentInvalid(_))
+        ));
+    }
+
+    #[test]
+    fn mismatched_subnet_is_rejected() {
+        let mut invalid = intent();
+        invalid.links[0].b.address = Ipv4Addr::new(10, 0, 99, 2);
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(
+                &invalid,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
+            Err(CompileError::TopologyInvalid(_))
+        ));
+    }
+
+    #[test]
+    fn command_injection_through_interface_name_is_rejected() {
+        let mut invalid = intent();
+        invalid.links[0].a.interface = "eth1\nrouter bgp 1".into();
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(
+                &invalid,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
+            Err(CompileError::TopologyInvalid(_))
+        ));
+    }
+
+    #[test]
+    fn disconnected_topology_is_rejected() {
+        let mut invalid = intent();
+        invalid.links.pop();
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(
+                &invalid,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
+            Err(CompileError::TopologyInvalid(_))
+        ));
+    }
+
+    #[test]
+    fn duplicate_interface_assignment_is_rejected() {
+        let mut invalid = intent();
+        invalid.links[1].a.interface = "eth1".into();
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(
+                &invalid,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
+            Err(CompileError::TopologyInvalid(_))
+        ));
+    }
+
+    #[test]
+    fn canonical_plan_json_escapes_untrusted_intent_identifiers() {
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        let mut input = intent();
+        input.intent_id = "fabric\"001".into();
+        let compiled = compile(
+            &input,
+            &contract(),
+            &context(&grant, &assessments, &"e".repeat(64)),
+        )
+        .unwrap();
+        let json = String::from_utf8(compiled.canonical_bytes()).unwrap();
+        assert!(json.contains("fabric\\\"001"));
+    }
+}
