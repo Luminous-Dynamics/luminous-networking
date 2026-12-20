@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Typed, fail-closed validation for the Network Change Contract proposal.
 //!
 //! This crate validates contract structure and checks supplied authority,
@@ -146,9 +147,7 @@ fn valid_contract_shape(contract: &NetworkChangeContract, findings: &mut Vec<Str
     if !nonempty(&contract.issuer.principal_id) || !nonempty(&contract.issuer.key_id) {
         findings.push("issuer identity is incomplete".into());
     }
-    if !nonempty(&contract.authority.grant_id)
-        || !is_sha256_hex(&contract.authority.scope_digest)
-    {
+    if !nonempty(&contract.authority.grant_id) || !is_sha256_hex(&contract.authority.scope_digest) {
         findings.push("authority grant identifier or scope digest is invalid".into());
     }
     if !unique_nonempty(&contract.scope.sites) || contract.scope.sites.is_empty() {
@@ -160,9 +159,7 @@ fn valid_contract_shape(contract: &NetworkChangeContract, findings: &mut Vec<Str
     if !unique_nonempty(&contract.scope.services) {
         findings.push("scope services must be unique, non-empty identifiers".into());
     }
-    if !nonempty(&contract.intent.intent_type)
-        || !is_sha256_hex(&contract.intent.payload_digest)
-    {
+    if !nonempty(&contract.intent.intent_type) || !is_sha256_hex(&contract.intent.payload_digest) {
         findings.push("intent type or payload digest is invalid".into());
     }
     if !is_sha256_hex(&contract.preconditions.observed_state_digest) {
@@ -380,10 +377,7 @@ mod tests {
         let contract = valid_contract();
         let grant = authority();
         let caps = capabilities();
-        let report = validate(
-            &contract,
-            &context(&grant, &caps, &"c".repeat(64)),
-        );
+        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Valid);
         assert!(report.findings.is_empty());
     }
@@ -394,10 +388,7 @@ mod tests {
         let mut grant = authority();
         grant.status = AuthorityStatus::Unavailable;
         let caps = capabilities();
-        let report = validate(
-            &contract,
-            &context(&grant, &caps, &"c".repeat(64)),
-        );
+        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Inconclusive);
     }
 
@@ -407,10 +398,7 @@ mod tests {
         let mut grant = authority();
         grant.status = AuthorityStatus::Rejected;
         let caps = capabilities();
-        let report = validate(
-            &contract,
-            &context(&grant, &caps, &"c".repeat(64)),
-        );
+        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 
@@ -421,7 +409,10 @@ mod tests {
         let caps = capabilities();
         let report = validate(&contract, &context(&grant, &caps, &"9".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
-        assert!(report.findings.iter().any(|item| item.contains("observed state")));
+        assert!(report
+            .findings
+            .iter()
+            .any(|item| item.contains("observed state")));
     }
 
     #[test]
@@ -429,10 +420,7 @@ mod tests {
         let contract = valid_contract();
         let grant = authority();
         let caps = vec!["bgp".into()];
-        let report = validate(
-            &contract,
-            &context(&grant, &caps, &"c".repeat(64)),
-        );
+        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 
@@ -442,10 +430,7 @@ mod tests {
         contract.canary.device_ids = vec!["unlisted-router".into()];
         let grant = authority();
         let caps = capabilities();
-        let report = validate(
-            &contract,
-            &context(&grant, &caps, &"c".repeat(64)),
-        );
+        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 
@@ -456,10 +441,7 @@ mod tests {
         let mut grant = authority();
         grant.valid_until_unix = 1_400;
         let caps = capabilities();
-        let report = validate(
-            &contract,
-            &context(&grant, &caps, &"c".repeat(64)),
-        );
+        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 
@@ -484,10 +466,7 @@ mod tests {
         contract.risk_bound.max_devices = 1;
         let grant = authority();
         let caps = capabilities();
-        let report = validate(
-            &contract,
-            &context(&grant, &caps, &"c".repeat(64)),
-        );
+        let report = validate(&contract, &context(&grant, &caps, &"c".repeat(64)));
         assert_eq!(report.status, ValidationStatus::Invalid);
     }
 }
