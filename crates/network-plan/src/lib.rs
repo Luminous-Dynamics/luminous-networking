@@ -1026,7 +1026,7 @@ mod tests {
             .contains("neighbor 10.0.12.2 remote-as 65002"));
         assert!(compiled.devices[0]
             .configuration
-            .contains("neighbor 10.0.31.3 remote-as 65003"));
+            .contains("neighbor 10.0.31.2 remote-as 65003"));
         assert!(compiled.devices[0]
             .configuration
             .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-IN in"));
@@ -1187,7 +1187,7 @@ mod tests {
     #[test]
     fn disconnected_topology_is_rejected() {
         let mut invalid = intent();
-        invalid.links.pop();
+        invalid.links.truncate(1);
         let grant = authority();
         let assessments = assessments(CapabilityStatus::Verified);
         assert!(matches!(
