@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Fail-closed qualification gates for network-device benchmark observations.
 //!
 //! This crate evaluates measurements collected by an external harness. It does
@@ -145,7 +146,11 @@ pub fn evaluate(
         ));
     }
 
-    let status = if failures.is_empty() { Status::Pass } else { Status::Fail };
+    let status = if failures.is_empty() {
+        Status::Pass
+    } else {
+        Status::Fail
+    };
     Evaluation {
         status,
         measured_loss_ppm: Some(loss_ppm),
@@ -208,7 +213,10 @@ mod tests {
         measured.rx_goodput_bps = 8_000_000_000;
         let result = evaluate(&thresholds(), &context(), &measured);
         assert_eq!(result.status, Status::Fail);
-        assert!(result.reasons.iter().any(|reason| reason.contains("goodput")));
+        assert!(result
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("goodput")));
     }
 
     #[test]
