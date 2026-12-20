@@ -49,6 +49,12 @@ jobs:
       - name: Validate repository schemas and lab fixtures
         run: python3 scripts/validate-specs.py
 
+      - name: Check lab harness syntax and negative controls
+        run: |
+          python3 -m py_compile scripts/lab-smoke.py scripts/validate-specs.py tests/test_lab_smoke.py
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+          bash -n scripts/lab-up.sh scripts/lab-down.sh scripts/lab-fault-link.sh
+
       - name: Unit and workspace tests
         run: cargo test --workspace --locked --offline
 

@@ -46,3 +46,8 @@ A NOT_RUN result is appropriate until a real test completes.
 3. Add route-policy negative controls and route-leak checks.
 4. Add controller partition and reconciliation scenarios.
 5. Add scale topologies only after the baseline harness is stable.
+
+
+## Lab smoke harness unit tests
+
+The Python lab checker has offline unit tests for peer-count parsing, duplicate rejection, next-hop syntax, malformed route output and FRR peer-state counting. These run in CI without Docker. They validate the harness logic, not the live topology.

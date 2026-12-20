@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import ipaddress
 import subprocess
 import sys
 from typing import Any
@@ -47,6 +48,8 @@ def parse_peer_expectations(raw: str) -> dict[str, int]:
         node, separator, value = item.partition("=")
         if not separator or node not in CONTAINERS:
             raise argparse.ArgumentTypeError("expected peers must look like r1=2,r2=2,r3=2")
+        if node in parsed:
+            raise argparse.ArgumentTypeError(f"duplicate peer expectation for {node}")
         try:
             count = int(value)
         except ValueError as exc:
@@ -75,8 +78,21 @@ def parse_next_hops(raw: str) -> dict[tuple[str, str], str]:
             raise argparse.ArgumentTypeError(f"duplicate next-hop expectation for {node}/{prefix}")
         if prefix not in LOOPBACKS.values():
             raise argparse.ArgumentTypeError(f"unknown destination loopback: {prefix}")
+        if key in parsed:
+            raise argparse.ArgumentTypeError(f"duplicate next-hop expectation for {node}/{prefix}")
+        try:
+            ipaddress.IPv4Address(next_hop)
+        except ipaddress.AddressValueError as exc:
+            raise argparse.ArgumentTypeError(f"invalid IPv4 next hop: {next_hop}") from exc
         parsed[key] = next_hop
     return parsed
+
+
+def extract_next_hop(route_output: str) -> str:
+    match = re.search(r"\\bvia\\s+(\\S+)", route_output)
+    if match is None:
+        raise ValueError(f"route has no via next hop: {route_output.strip()}")
+    return match.group(1)
 
 
 def check_node(
