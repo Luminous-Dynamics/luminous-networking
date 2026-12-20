@@ -25,6 +25,8 @@ pub struct NetworkIntent {
     pub payload_digest: String,
     pub site_ids: Vec<String>,
     pub service_ids: Vec<String>,
+    /// Address pools reserved exclusively for routed-fabric loopback /32s.
+    pub loopback_pools: Vec<LoopbackPool>,
     pub routers: Vec<RouterIntent>,
     pub links: Vec<LinkIntent>,
 }
@@ -44,6 +46,12 @@ pub struct LinkEndpoint {
     pub device_id: String,
     pub interface: String,
     pub address: Ipv4Addr,
+    pub prefix_len: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoopbackPool {
+    pub network: Ipv4Addr,
     pub prefix_len: u8,
 }
 
@@ -231,6 +239,74 @@ fn subnet_range(endpoint: &LinkEndpoint) -> (u32, u32) {
     (start, start + size - 1)
 }
 
+fn validate_loopback_pools(pools: &[LoopbackPool]) -> Result<Vec<(u32, u32)>, CompileError> {
+    if pools.is_empty() {
+        return Err(CompileError::IntentInvalid(
+            "at least one reserved loopback pool is required".into(),
+        ));
+    }
+
+    let mut ranges = Vec::with_capacity(pools.len());
+    for pool in pools {
+        if !(16..=30).contains(&pool.prefix_len) {
+            return Err(CompileError::IntentInvalid(format!(
+                "loopback pool {} must use a prefix length between /16 and /30",
+                pool.network
+            )));
+        }
+        if !valid_unicast(pool.network)
+            || network_address(pool.network, pool.prefix_len) != u32::from(pool.network)
+        {
+            return Err(CompileError::IntentInvalid(format!(
+                "loopback pool {} is not a valid aligned IPv4 network",
+                pool.network
+            )));
+        }
+        let size = 1u32 << (32 - u32::from(pool.prefix_len));
+        let start = u32::from(pool.network);
+        ranges.push((start, start + size - 1));
+    }
+
+    ranges.sort_unstable();
+    if ranges.windows(2).any(|pair| pair[1].0 <= pair[0].1) {
+        return Err(CompileError::IntentInvalid(
+            "loopback allocation pools overlap".into(),
+        ));
+    }
+    Ok(ranges)
+}
+
+fn address_in_sorted_ranges(ranges: &[(u32, u32)], address: u32) -> bool {
+    let index = ranges.partition_point(|(_, end)| *end < address);
+    ranges
+        .get(index)
+        .is_some_and(|(start, end)| *start <= address && address <= *end)
+}
+
+fn usable_address_in_sorted_ranges(ranges: &[(u32, u32)], address: u32) -> bool {
+    let index = ranges.partition_point(|(_, end)| *end < address);
+    ranges
+        .get(index)
+        .is_some_and(|(start, end)| *start < address && address < *end)
+}
+
+fn sorted_ranges_overlap(left: &[(u32, u32)], right: &[(u32, u32)]) -> bool {
+    let (mut left_index, mut right_index) = (0, 0);
+    while left_index < left.len() && right_index < right.len() {
+        let left_range = left[left_index];
+        let right_range = right[right_index];
+        if left_range.0 <= right_range.1 && right_range.0 <= left_range.1 {
+            return true;
+        }
+        if left_range.1 < right_range.1 {
+            left_index += 1;
+        } else {
+            right_index += 1;
+        }
+    }
+    false
+}
+
 fn validate_endpoint(endpoint: &LinkEndpoint) -> Result<(), CompileError> {
     if !nonempty(&endpoint.device_id) {
         return Err(CompileError::TopologyInvalid(
@@ -270,6 +346,7 @@ fn validate_endpoint(endpoint: &LinkEndpoint) -> Result<(), CompileError> {
 fn validate_topology(
     intent: &NetworkIntent,
 ) -> Result<BTreeMap<String, Vec<PeerPort>>, CompileError> {
+    let loopback_pool_ranges = validate_loopback_pools(&intent.loopback_pools)?;
     let mut routers = BTreeMap::new();
     let mut hostnames = BTreeSet::new();
     let mut asns = BTreeSet::new();
@@ -458,6 +535,12 @@ fn validate_topology(
         }
     }
 
+    if sorted_ranges_overlap(&loopback_pool_ranges, &subnet_ranges) {
+        return Err(CompileError::TopologyInvalid(
+            "reserved loopback pool overlaps a point-to-point link subnet".into(),
+        ));
+    }
+
     for router in &intent.routers {
         if !peer_ports.contains_key(&router.device_id) {
             return Err(CompileError::TopologyInvalid(format!(
@@ -465,16 +548,20 @@ fn validate_topology(
                 router.device_id
             )));
         }
-        for address in [router.router_id, router.loopback] {
-            if subnet_ranges.iter().any(|(start, end)| {
-                let value = u32::from(address);
-                value >= *start && value <= *end
-            }) {
-                return Err(CompileError::TopologyInvalid(format!(
-                    "router {} router-id or loopback overlaps a point-to-point subnet",
-                    router.device_id
-                )));
-            }
+        if !usable_address_in_sorted_ranges(
+            &loopback_pool_ranges,
+            u32::from(router.loopback),
+        ) {
+            return Err(CompileError::IntentInvalid(format!(
+                "router {} loopback {} is outside the reserved loopback pools",
+                router.device_id, router.loopback
+            )));
+        }
+        if address_in_sorted_ranges(&subnet_ranges, u32::from(router.router_id)) {
+            return Err(CompileError::TopologyInvalid(format!(
+                "router {} BGP router-id overlaps a point-to-point link subnet",
+                router.device_id
+            )));
         }
     }
 
@@ -514,7 +601,7 @@ fn validate_topology(
     Ok(peer_ports)
 }
 
-fn render_frr(router: &RouterIntent, peers: &[PeerPort], fabric_loopbacks: &[Ipv4Addr]) -> String {
+fn render_frr(router: &RouterIntent, peers: &[PeerPort], loopback_pools: &[LoopbackPool]) -> String {
     let mut output = String::new();
     output.push_str("frr version 10.7.1\n");
     output.push_str("frr defaults traditional\n");
@@ -537,27 +624,17 @@ fn render_frr(router: &RouterIntent, peers: &[PeerPort], fabric_loopbacks: &[Ipv
         output.push_str("!\n");
     }
 
-    for (index, prefix) in fabric_loopbacks.iter().enumerate() {
+    let mut ordered_pools = loopback_pools.to_vec();
+    ordered_pools.sort_by_key(|pool| (u32::from(pool.network), pool.prefix_len));
+    for (index, pool) in ordered_pools.iter().enumerate() {
         output.push_str(&format!(
-            "ip prefix-list LUMINOUS-OUT seq {} permit {}/32\n",
+            "ip prefix-list LUMINOUS-FABRIC seq {} permit {}/{} ge 32 le 32\\n",
             (index + 1) * 10,
-            prefix
+            pool.network,
+            pool.prefix_len
         ));
     }
-    output.push_str("!\n");
-    let inbound: Vec<Ipv4Addr> = fabric_loopbacks
-        .iter()
-        .copied()
-        .filter(|prefix| *prefix != router.loopback)
-        .collect();
-    for (index, prefix) in inbound.iter().enumerate() {
-        output.push_str(&format!(
-            "ip prefix-list LUMINOUS-IN seq {} permit {}/32\n",
-            (index + 1) * 10,
-            prefix
-        ));
-    }
-    output.push_str("!\n");
+    output.push_str("!\\n");
 
     output.push_str(&format!("router bgp {}\n", router.autonomous_system));
     output.push_str(&format!(" bgp router-id {}\n", router.router_id));
@@ -769,13 +846,6 @@ pub fn compile(
 
     let mut routers: Vec<&RouterIntent> = intent.routers.iter().collect();
     routers.sort_by(|left, right| left.device_id.cmp(&right.device_id));
-    let mut fabric_loopbacks: Vec<Ipv4Addr> = intent
-        .routers
-        .iter()
-        .map(|router| router.loopback)
-        .collect();
-    fabric_loopbacks.sort();
-
     let mut devices = Vec::with_capacity(routers.len());
     for router in routers {
         let peers = peer_ports.get(&router.device_id).ok_or_else(|| {
@@ -790,7 +860,7 @@ pub fn compile(
             hostname: router.hostname.clone(),
             target: targets[router.device_id.as_str()].clone(),
             nos: "frr".into(),
-            configuration: render_frr(router, peers, &fabric_loopbacks),
+            configuration: render_frr(router, peers, &intent.loopback_pools),
         });
     }
 
@@ -941,6 +1011,10 @@ mod tests {
             payload_digest: "c".repeat(64),
             site_ids: vec!["site-a".into()],
             service_ids: vec!["routed-fabric".into()],
+            loopback_pools: vec![LoopbackPool {
+                network: Ipv4Addr::new(192, 0, 0, 0),
+                prefix_len: 16,
+            }],
             routers: vec![
                 RouterIntent {
                     device_id: "router-a".into(),
@@ -1034,10 +1108,10 @@ mod tests {
             .contains("neighbor 10.0.31.2 remote-as 65003"));
         assert!(compiled.devices[0]
             .configuration
-            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-IN in"));
+            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-FABRIC in"));
         assert!(compiled.devices[0]
             .configuration
-            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-OUT out"));
+            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-FABRIC out"));
     }
 
     #[test]
@@ -1171,6 +1245,81 @@ mod tests {
             ),
             Err(CompileError::TopologyInvalid(_))
         ));
+    }
+
+    #[test]
+    fn loopback_outside_reserved_pool_is_rejected() {
+        let mut invalid = intent();
+        invalid.routers[2].loopback = Ipv4Addr::new(198, 51, 100, 3);
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(
+                &invalid,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
+            Err(CompileError::IntentInvalid(reason)) if reason.contains("outside the reserved loopback pools")
+        ));
+    }
+
+    #[test]
+    fn overlapping_loopback_pools_are_rejected() {
+        let mut invalid = intent();
+        invalid.loopback_pools.push(LoopbackPool {
+            network: Ipv4Addr::new(192, 0, 0, 0),
+            prefix_len: 17,
+        });
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(
+                &invalid,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
+            Err(CompileError::IntentInvalid(reason)) if reason.contains("pools overlap")
+        ));
+    }
+
+    #[test]
+    fn loopback_pool_overlapping_link_subnet_is_rejected() {
+        let mut invalid = intent();
+        invalid.loopback_pools = vec![LoopbackPool {
+            network: Ipv4Addr::new(10, 0, 0, 0),
+            prefix_len: 16,
+        }];
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(
+                &invalid,
+                &contract(),
+                &context(&grant, &assessments, &"e".repeat(64))
+            ),
+            Err(CompileError::TopologyInvalid(reason)) if reason.contains("overlaps a point-to-point link subnet")
+        ));
+    }
+
+    #[test]
+    fn multiple_loopback_pools_render_deterministically() {
+        let mut input = intent();
+        input.loopback_pools.push(LoopbackPool {
+            network: Ipv4Addr::new(198, 18, 0, 0),
+            prefix_len: 16,
+        });
+        input.loopback_pools.reverse();
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        let compiled = compile(
+            &input,
+            &contract(),
+            &context(&grant, &assessments, &"e".repeat(64)),
+        )
+        .expect("unused reserved pool is permitted");
+        let config = &compiled.devices[0].configuration;
+        assert!(config.contains("ip prefix-list LUMINOUS-FABRIC seq 10 permit 192.0.0.0/16 ge 32 le 32"));
+        assert!(config.contains("ip prefix-list LUMINOUS-FABRIC seq 20 permit 198.18.0.0/16 ge 32 le 32"));
     }
 
     #[test]
