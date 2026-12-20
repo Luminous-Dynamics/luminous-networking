@@ -55,6 +55,7 @@ Product classes should share security, management, configuration and evidence mo
 - docs/COMPATIBILITY_MATRIX.md — target-specific capability inventory; all entries currently unqualified.
 - docs/LAB_RUNBOOK.md — lab setup, evidence and fault-injection discipline.
 - docs/COMPETITIVE_STRATEGY.md — measured differentiation and industry comparison framework.
+- docs/ECOSYSTEM_INTEGRATION.md — NetBox, Batfish, SONiC, FRR, OpenConfig and traffic-generation integration boundaries.
 - docs/RESEARCH_NOTES.md — standards, open projects and source register.
 - docs/LICENSING.md — software, hardware and third-party licensing boundaries.
 - docs/REPOSITORY_SETTINGS.md — intended GitHub description, topics, feature toggles and main-branch ruleset.

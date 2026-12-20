@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Software-lab smoke checks for the three-router FRR eBGP triangle."""
 from __future__ import annotations
+
 import argparse
 import json
+import re
 import subprocess
 import sys
 from typing import Any
@@ -39,31 +41,7 @@ def established_peers(value: Any) -> int:
     return 0
 
 
-def check_node(node: str, expected_peers: int) -> dict[str, Any]:
-    raw = run(node, "vtysh", "-c", "show bgp ipv4 unicast summary json")
-    try:
-        summary = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"{node}: FRR returned invalid summary JSON: {exc}") from exc
-
-    peers = established_peers(summary)
-    if peers != expected_peers:
-        raise RuntimeError(
-            f"{node}: expected {expected_peers} Established peers, observed {peers}"
-        )
-
-    routes = {}
-    for other, address in LOOPBACKS.items():
-        if other == node:
-            continue
-        output = run(node, "ip", "route", "get", address)
-        if " via " not in output:
-            raise RuntimeError(f"{node}: no routed path to {address}: {output.strip()}")
-        routes[address] = output.strip()
-    return {"node": node, "established_peers": peers, "remote_loopback_routes": routes}
-
-
-def parse_expectations(raw: str) -> dict[str, int]:
+def parse_peer_expectations(raw: str) -> dict[str, int]:
     parsed: dict[str, int] = {}
     for item in raw.split(","):
         node, separator, value = item.partition("=")
@@ -81,21 +59,92 @@ def parse_expectations(raw: str) -> dict[str, int]:
     return parsed
 
 
+def parse_next_hops(raw: str) -> dict[tuple[str, str], str]:
+    parsed: dict[tuple[str, str], str] = {}
+    if not raw:
+        return parsed
+    for item in raw.split(","):
+        left, separator, next_hop = item.partition("@")
+        node, equals, prefix = left.partition("=")
+        if not separator or not equals or node not in CONTAINERS or not next_hop:
+            raise argparse.ArgumentTypeError(
+                "next hops must look like r1=192.0.2.2@10.0.31.3"
+            )
+        key = (node, prefix)
+        if key in parsed:
+            raise argparse.ArgumentTypeError(f"duplicate next-hop expectation for {node}/{prefix}")
+        if prefix not in LOOPBACKS.values():
+            raise argparse.ArgumentTypeError(f"unknown destination loopback: {prefix}")
+        parsed[key] = next_hop
+    return parsed
+
+
+def check_node(
+    node: str,
+    expected_peers: int,
+    expected_next_hops: dict[tuple[str, str], str],
+) -> dict[str, Any]:
+    raw = run(node, "vtysh", "-c", "show bgp ipv4 unicast summary json")
+    try:
+        summary = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"{node}: FRR returned invalid summary JSON: {exc}") from exc
+
+    peers = established_peers(summary)
+    if peers != expected_peers:
+        raise RuntimeError(
+            f"{node}: expected {expected_peers} Established peers, observed {peers}"
+        )
+
+    routes: dict[str, dict[str, str]] = {}
+    for other, address in LOOPBACKS.items():
+        if other == node:
+            continue
+        output = run(node, "ip", "route", "get", address).strip()
+        match = re.search(r"\bvia\s+(\S+)", output)
+        if match is None:
+            raise RuntimeError(f"{node}: no routed path to {address}: {output}")
+        observed_next_hop = match.group(1)
+        expected = expected_next_hops.get((node, address))
+        if expected is not None and observed_next_hop != expected:
+            raise RuntimeError(
+                f"{node}: route to {address} used next hop {observed_next_hop}, "
+                f"expected {expected}; route: {output}"
+            )
+        routes[address] = {"next_hop": observed_next_hop, "route": output}
+
+    return {"node": node, "established_peers": peers, "remote_loopback_routes": routes}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--expected-peers",
-        type=parse_expectations,
-        default=parse_expectations("r1=2,r2=2,r3=2"),
+        type=parse_peer_expectations,
+        default=parse_peer_expectations("r1=2,r2=2,r3=2"),
         help="expected Established eBGP peers, e.g. r1=1,r2=1,r3=2",
+    )
+    parser.add_argument(
+        "--require-next-hop",
+        type=parse_next_hops,
+        default={},
+        help="assert exact route next hops, e.g. r1=192.0.2.2@10.0.31.3",
     )
     args = parser.parse_args()
     try:
-        report = [check_node(node, args.expected_peers[node]) for node in ("r1", "r2", "r3")]
+        report = [
+            check_node(node, args.expected_peers[node], args.require_next_hop)
+            for node in ("r1", "r2", "r3")
+        ]
     except (RuntimeError, OSError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps({"status": "PASS", "class": "software_lab", "nodes": report}, indent=2))
+    print(
+        json.dumps(
+            {"status": "PASS", "class": "software_lab", "nodes": report},
+            indent=2,
+        )
+    )
     return 0
 
 

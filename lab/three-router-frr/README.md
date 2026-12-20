@@ -27,7 +27,7 @@ The fault script interrupts R1's R1-R2 link, checks that the remaining peer rela
 
 ## Evidence and limits
 
-The smoke script checks BGP adjacency state and kernel route lookup. It does not measure forwarding throughput, wire latency, packet loss under load, physical link behavior, power, thermal behavior or hardware failover.
+The smoke script checks BGP adjacency state, kernel route lookup and optional exact next-hop expectations. The R1/eth1 fault profile asserts that R1 reaches R2 through R3 while the direct link is down, and that the direct next hop returns after restoration. It does not measure forwarding throughput, wire latency, packet loss under load, physical link behavior, power, thermal behavior or hardware failover.
 
 A successful run proves only the tested software topology under the recorded image, configuration and host environment. It is not a hardware benchmark, standards certification or production availability claim.
 

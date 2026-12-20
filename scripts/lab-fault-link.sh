@@ -16,9 +16,12 @@ docker exec "$CONTAINER" ip link set dev "$IFACE" down
 echo "Injected link failure: $NODE/$IFACE"
 sleep 8
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-python3 "$ROOT/scripts/lab-smoke.py" --expected-peers r1=1,r2=1,r3=2
+python3 "$ROOT/scripts/lab-smoke.py" \
+  --expected-peers r1=1,r2=1,r3=2 \
+  --require-next-hop r1=192.0.2.2@10.0.31.3,r2=192.0.2.1@10.0.23.3
 restore
 trap - EXIT INT TERM
 sleep 8
-python3 "$ROOT/scripts/lab-smoke.py"
-echo "PASS: link restored and baseline adjacencies/routes recovered"
+python3 "$ROOT/scripts/lab-smoke.py" \
+  --require-next-hop r1=192.0.2.2@10.0.12.2,r2=192.0.2.1@10.0.12.1
+echo "PASS: alternate next hops observed during fault and direct paths restored"
