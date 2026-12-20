@@ -201,15 +201,15 @@ for node in ("r1", "r2", "r3"):
     config_text = config.read_text(encoding="utf-8")
     require(config_text.count("local-role peer strict-mode") == 2, f"{node} configures strict roles on each peer")
     require(
-        len(re.findall(r"^route-map LUMINOUS-IMPORT-\\d{3} permit 10$", config_text, re.MULTILINE)) == 2,
+        len(re.findall(r"^route-map LUMINOUS-IMPORT-\d{3} permit 10$", config_text, re.MULTILINE)) == 2,
         f"{node} has two per-peer import permit entries",
     )
     require(
-        len(re.findall(r"^route-map LUMINOUS-IMPORT-\\d{3} deny 100$", config_text, re.MULTILINE)) == 2,
+        len(re.findall(r"^route-map LUMINOUS-IMPORT-\d{3} deny 100$", config_text, re.MULTILINE)) == 2,
         f"{node} has two per-peer import deny entries",
     )
     require(
-        len(re.findall(r"^ neighbor \\S+ route-map LUMINOUS-IMPORT-\\d{3} in$", config_text, re.MULTILINE)) == 2,
+        len(re.findall(r"^ neighbor \S+ route-map LUMINOUS-IMPORT-\d{3} in$", config_text, re.MULTILINE)) == 2,
         f"{node} attaches two per-peer import route maps",
     )
     require(config_text.count("ip as-path access-list LUMINOUS-AS-IN-") == 2, f"{node} binds each peer to an origin ASN filter")
