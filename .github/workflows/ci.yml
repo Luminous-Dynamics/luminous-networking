@@ -72,3 +72,24 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+
+      - name: Validate FRR 10.7.1 configuration syntax with native parser
+        shell: bash
+        run: |
+          set -euo pipefail
+          image_tag="quay.io/frrouting/frr:containerlab-10.7.1"
+          docker pull "$image_tag"
+          image_ref="$(docker image inspect --format '{{index .RepoDigests 0}}' "$image_tag")"
+          if [[ "$image_ref" != quay.io/frrouting/frr@sha256:* ]]; then
+            echo "FAIL: could not resolve an immutable FRR image digest"
+            exit 1
+          fi
+          echo "FRR parser image: $image_ref"
+          for node in r1 r2 r3; do
+            config="$PWD/lab/three-router-frr/configs/$node.frr.conf"
+            echo "Checking $config with $image_ref"
+            docker run --rm --network none \
+              --entrypoint /usr/bin/vtysh \
+              --volume "$config:/tmp/frr.conf:ro" \
+              "$image_ref" -C -f /tmp/frr.conf
+          done
