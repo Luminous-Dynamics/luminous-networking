@@ -548,10 +548,7 @@ fn validate_topology(
                 router.device_id
             )));
         }
-        if !usable_address_in_sorted_ranges(
-            &loopback_pool_ranges,
-            u32::from(router.loopback),
-        ) {
+        if !usable_address_in_sorted_ranges(&loopback_pool_ranges, u32::from(router.loopback)) {
             return Err(CompileError::IntentInvalid(format!(
                 "router {} loopback {} is outside the reserved loopback pools",
                 router.device_id, router.loopback
@@ -601,7 +598,11 @@ fn validate_topology(
     Ok(peer_ports)
 }
 
-fn render_frr(router: &RouterIntent, peers: &[PeerPort], loopback_pools: &[LoopbackPool]) -> String {
+fn render_frr(
+    router: &RouterIntent,
+    peers: &[PeerPort],
+    loopback_pools: &[LoopbackPool],
+) -> String {
     let mut output = String::new();
     output.push_str("frr version 10.7.1\n");
     output.push_str("frr defaults traditional\n");
@@ -1318,8 +1319,10 @@ mod tests {
         )
         .expect("unused reserved pool is permitted");
         let config = &compiled.devices[0].configuration;
-        assert!(config.contains("ip prefix-list LUMINOUS-FABRIC seq 10 permit 192.0.0.0/16 ge 32 le 32"));
-        assert!(config.contains("ip prefix-list LUMINOUS-FABRIC seq 20 permit 198.18.0.0/16 ge 32 le 32"));
+        assert!(config
+            .contains("ip prefix-list LUMINOUS-FABRIC seq 10 permit 192.0.0.0/16 ge 32 le 32"));
+        assert!(config
+            .contains("ip prefix-list LUMINOUS-FABRIC seq 20 permit 198.18.0.0/16 ge 32 le 32"));
     }
 
     #[test]
