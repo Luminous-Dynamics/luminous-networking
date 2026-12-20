@@ -1,0 +1,48 @@
+# Lab Runbook and Measurement Discipline
+
+## Lab classes
+
+- **simulation:** modeled behavior; no OS network stack or device execution.
+- **software_lab:** containers, namespaces, virtual interfaces or emulated network operating systems.
+- **hardware_in_loop:** software harness drives physical DUT ports or hardware forwarding platforms.
+- **physical_deployment:** a deployed operational network with documented site, change window and safety controls.
+
+Never compare a software-lab forwarding result directly to a hardware data-sheet rate.
+
+## Three-router FRR lab
+
+See lab/three-router-frr/README.md. The first scenario is a three-node eBGP triangle. It establishes direct peer adjacencies, loopback prefix advertisement and kernel route installation, single-link failover through the third node, and recovery after link restoration.
+
+The scenario is intentionally small and inspectable. It is not yet a scale or performance benchmark.
+
+## Evidence collection
+
+A test runner should retain:
+- source revision and worktree status,
+- topology and configuration files plus SHA-256 digests,
+- OCI image reference and resolved image digest,
+- Containerlab and Docker versions,
+- host kernel, CPU, NIC and network driver metadata,
+- wall-clock and monotonic timestamps,
+- pre-fault, during-fault and post-recovery route state,
+- command output, exit codes and tool versions,
+- explicit fault injection and restoration events.
+
+A NOT_RUN result is appropriate until a real test completes.
+
+## Failure injection rules
+
+- Fault scripts use an allowlist of node/interface pairs.
+- Always restore injected failure in a shell trap.
+- Preserve raw output before deriving summary metrics.
+- A failed restoration is a hard failure and must be surfaced.
+- Do not inject faults into shared or production networks.
+- The first triangle fault profile supports R1/eth1 only; other links must not be advertised as qualified until independently tested.
+
+## Next lab extensions
+
+1. Add traffic generation with TRex and record generator saturation.
+2. Add deterministic tc netem delay, loss and reordering profiles.
+3. Add route-policy negative controls and route-leak checks.
+4. Add controller partition and reconciliation scenarios.
+5. Add scale topologies only after the baseline harness is stable.
