@@ -63,7 +63,7 @@ class BatfishPreflightTests(unittest.TestCase):
         result = batfish.evaluate_preflight([], [], [], [], require_bgp=False)
         self.assertEqual(result["status"], "INCONCLUSIVE")
 
-    def test_standalone_frr_is_not_claimed_as_supported(self):
+    def test_standalone_frr_remains_unqualified_pending_parser_probe(self):
         with tempfile.TemporaryDirectory() as temporary:
             snapshot = pathlib.Path(temporary)
             (snapshot / "configs").mkdir()
@@ -72,7 +72,7 @@ class BatfishPreflightTests(unittest.TestCase):
             )
             errors = batfish.validate_snapshot_layout("frr", snapshot)
             self.assertTrue(errors)
-            self.assertIn("not in Batfish", errors[0])
+            self.assertIn("not in this adapter", errors[0])
 
     def test_sonic_layout_requires_config_db(self):
         with tempfile.TemporaryDirectory() as temporary:

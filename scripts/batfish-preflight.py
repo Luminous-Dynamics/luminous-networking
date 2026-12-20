@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Fail-closed Batfish snapshot preflight for explicitly supported formats.
+"""Fail-closed Batfish snapshot preflight for qualified configuration formats.
 
-This is a static model preflight, not runtime verification and not hardware
-qualification. Standalone FRRouting is intentionally not an accepted vendor
-format; use an explicitly supported SONiC or Cumulus snapshot instead.
+This is static model analysis, not runtime verification or hardware
+qualification. Batfish's supported-device index mentions FRR, but its
+configuration-format guide does not document a standalone FRR snapshot
+layout. This adapter keeps standalone FRR unqualified until a version-pinned
+parser and modeled-behavior experiment is completed.
 """
 from __future__ import annotations
 
@@ -112,7 +114,10 @@ def evaluate_preflight(
 
 def validate_snapshot_layout(vendor: str, snapshot: pathlib.Path) -> list[str]:
     if vendor not in SUPPORTED_VENDORS:
-        return [f"vendor format '{vendor}' is not in Batfish's documented supported-format list"]
+        return [
+            f"vendor format '{vendor}' is not in this adapter's qualified format allowlist; "
+            "standalone FRR support requires an exact parser qualification"
+        ]
 
     if not snapshot.is_dir():
         return [f"snapshot directory does not exist: {snapshot}"]
