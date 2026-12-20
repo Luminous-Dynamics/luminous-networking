@@ -173,3 +173,10 @@ Canonical plan bytes must remain identical. Invalid mutations must remain reject
 - overlapping loopback pools.
 
 The test campaign should produce zero unexpected accepts, zero unexpected rejects and zero canonical digest mismatches. The current unit tests cover representative cases; the 1,000-repetition profile is a campaign target, not yet an executed result.
+
+
+## Release-mode benchmark workflow
+
+CI now runs a release-mode baseline at 3, 10, 100 and 1,000 routers with 30 repetitions per size. This is still a synthetic software benchmark and must be compared only on the same runner class/toolchain.
+
+For larger opt-in campaigns, use the GitHub Actions workflow `Compiler Benchmark Campaign` (`.github/workflows/benchmark.yml`). It runs against the exact dispatch SHA and accepts router counts, repetitions and optional 5,000/10,000 stretch cases. The benchmark JSON is printed in the workflow log; record the run URL, runner OS, Rust version and source SHA with any result copied into a report.

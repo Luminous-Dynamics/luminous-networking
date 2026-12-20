@@ -1,0 +1,72 @@
+name: Compiler Benchmark Campaign
+
+on:
+  workflow_dispatch:
+    inputs:
+      counts:
+        description: "Comma-separated router counts (3–10000)"
+        required: true
+        default: "3,10,100,1000"
+        type: string
+      repetitions:
+        description: "Repetitions per size"
+        required: true
+        default: "30"
+        type: string
+      include_stress:
+        description: "Add 5000 and 10000 router stretch cases"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compiler-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: Exact-revision release benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out event revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select and verify exact event revision
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          git cat-file -e "${EXPECTED_SHA}^{commit}"
+          git checkout --detach "$EXPECTED_SHA"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Benchmarking exact revision: $actual"
+
+      - name: Install stable Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Run release benchmark
+        shell: bash
+        env:
+          COUNTS: ${{ inputs.counts }}
+          REPETITIONS: ${{ inputs.repetitions }}
+          INCLUDE_STRESS: ${{ inputs.include_stress }}
+        run: |
+          args=(--counts "$COUNTS" --repetitions "$REPETITIONS")
+          if [[ "$INCLUDE_STRESS" == "true" ]]; then
+            args+=(--include-stress)
+          fi
+          cargo run --release --locked --offline -p network-plan --bin scale-bench -- "${args[@]}" | tee compiler-benchmark-output.json
+          echo "Exact source revision: $(git rev-parse HEAD)"
+          echo "Rust toolchain: $(rustc --version)"
+          echo "Runner OS: $(uname -a)"

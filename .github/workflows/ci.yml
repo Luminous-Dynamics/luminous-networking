@@ -64,10 +64,11 @@ jobs:
       - name: Unit and workspace tests
         run: cargo test --workspace --locked --offline
 
-      - name: Compiler scale and metamorphic benchmark smoke tests
+      - name: Compiler scale and metamorphic benchmark tests
         run: |
           cargo run --locked --offline -p network-plan --bin scale-bench -- --counts 3,10,100,1000 --repetitions 4
           cargo run --locked --offline -p network-plan --bin scale-bench -- --counts 3 --repetitions 1000
+          cargo run --release --locked --offline -p network-plan --bin scale-bench -- --counts 3,10,100,1000 --repetitions 30
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked --offline -- -D warnings

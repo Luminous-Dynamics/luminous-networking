@@ -112,3 +112,6 @@ Run the baseline campaign:
     cargo run --release -p network-plan --bin scale-bench -- --counts 3,10,100,1000 --repetitions 30
 
 Add `--include-stress` for optional 5,000 and 10,000 router synthetic cases. The harness times pure software compilation and canonical serialization only; it is not a forwarding benchmark or product-support claim. See docs/BENCHMARK_PLAN.md for controls and interpretation.
+
+
+For larger release-mode campaigns, use the manually dispatched [Compiler Benchmark Campaign](.github/workflows/benchmark.yml) workflow; it tests the exact selected source revision and optionally adds 5k/10k synthetic stress cases.
