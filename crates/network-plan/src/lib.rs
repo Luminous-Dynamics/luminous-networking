@@ -27,6 +27,8 @@ pub struct NetworkIntent {
     pub service_ids: Vec<String>,
     /// Address pools reserved exclusively for routed-fabric loopback /32s.
     pub loopback_pools: Vec<LoopbackPool>,
+    /// Per-device origin authority. v0.2 permits exactly each router's own /32.
+    pub route_origins: Vec<RouteOriginAuthorization>,
     pub routers: Vec<RouterIntent>,
     pub links: Vec<LinkIntent>,
 }
@@ -55,10 +57,41 @@ pub struct LoopbackPool {
     pub prefix_len: u8,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BgpRole {
+    Provider,
+    Customer,
+    RouteServer,
+    RouteServerClient,
+    Peer,
+}
+
+impl BgpRole {
+    fn as_frr(self) -> &'static str {
+        match self {
+            Self::Provider => "provider",
+            Self::Customer => "customer",
+            Self::RouteServer => "rs-server",
+            Self::RouteServerClient => "rs-client",
+            Self::Peer => "peer",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RouteOriginAuthorization {
+    pub device_id: String,
+    pub prefix: Ipv4Addr,
+    pub prefix_len: u8,
+    pub origin_asn: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkIntent {
     pub a: LinkEndpoint,
     pub b: LinkEndpoint,
+    pub a_role: BgpRole,
+    pub b_role: BgpRole,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +154,8 @@ struct PeerPort {
     peer_device_id: String,
     peer_address: Ipv4Addr,
     peer_asn: u32,
+    local_role: BgpRole,
+    peer_origin_prefix: Ipv4Addr,
 }
 
 fn nonempty(value: &str) -> bool {
@@ -193,6 +228,63 @@ fn validate_identifiers(
         ));
     }
     Ok(())
+}
+
+fn validate_origin_authorizations(
+    intent: &NetworkIntent,
+) -> Result<BTreeMap<String, RouteOriginAuthorization>, CompileError> {
+    let routers: BTreeMap<&str, &RouterIntent> = intent
+        .routers
+        .iter()
+        .map(|router| (router.device_id.as_str(), router))
+        .collect();
+    let mut authorizations = BTreeMap::new();
+
+    for authorization in &intent.route_origins {
+        let Some(router) = routers.get(authorization.device_id.as_str()) else {
+            return Err(CompileError::IntentInvalid(format!(
+                "route-origin authorization references out-of-scope device {}",
+                authorization.device_id
+            )));
+        };
+        if authorization.prefix_len != 32
+            || authorization.prefix != router.loopback
+            || authorization.origin_asn != router.autonomous_system
+            || !valid_unicast(authorization.prefix)
+        {
+            return Err(CompileError::IntentInvalid(format!(
+                "route-origin authorization for {} must exactly bind its loopback /32 and origin ASN",
+                authorization.device_id
+            )));
+        }
+        if authorizations
+            .insert(authorization.device_id.clone(), authorization.clone())
+            .is_some()
+        {
+            return Err(CompileError::IntentInvalid(format!(
+                "duplicate route-origin authorization for {}",
+                authorization.device_id
+            )));
+        }
+    }
+
+    if authorizations.len() != intent.routers.len() {
+        return Err(CompileError::IntentInvalid(
+            "every router must have exactly one route-origin authorization".into(),
+        ));
+    }
+    Ok(authorizations)
+}
+
+fn roles_form_valid_pair(a: BgpRole, b: BgpRole) -> bool {
+    matches!(
+        (a, b),
+        (BgpRole::Provider, BgpRole::Customer)
+            | (BgpRole::Customer, BgpRole::Provider)
+            | (BgpRole::RouteServer, BgpRole::RouteServerClient)
+            | (BgpRole::RouteServerClient, BgpRole::RouteServer)
+            | (BgpRole::Peer, BgpRole::Peer)
+    )
 }
 
 fn valid_hostname(value: &str) -> bool {
@@ -345,6 +437,7 @@ fn validate_endpoint(endpoint: &LinkEndpoint) -> Result<(), CompileError> {
 
 fn validate_topology(
     intent: &NetworkIntent,
+    route_origins: &BTreeMap<String, RouteOriginAuthorization>,
 ) -> Result<BTreeMap<String, Vec<PeerPort>>, CompileError> {
     let loopback_pool_ranges = validate_loopback_pools(&intent.loopback_pools)?;
     let mut routers = BTreeMap::new();
@@ -452,6 +545,11 @@ fn validate_topology(
                 "point-to-point endpoints cannot share an IPv4 address".into(),
             ));
         }
+        if !roles_form_valid_pair(link.a_role, link.b_role) {
+            return Err(CompileError::TopologyInvalid(
+                "BGP peer roles must form a complementary Provider/Customer, RS/RS-Client, or Peer/Peer pair".into(),
+            ));
+        }
         if network_address(link.a.address, link.a.prefix_len)
             != network_address(link.b.address, link.b.prefix_len)
         {
@@ -500,6 +598,12 @@ fn validate_topology(
             .or_default()
             .insert(router_a.device_id.as_str());
 
+        let origin_a = route_origins.get(&router_a.device_id).ok_or_else(|| {
+            CompileError::IntentInvalid(format!("route-origin authorization missing for {}", router_a.device_id))
+        })?;
+        let origin_b = route_origins.get(&router_b.device_id).ok_or_else(|| {
+            CompileError::IntentInvalid(format!("route-origin authorization missing for {}", router_b.device_id))
+        })?;
         peer_ports
             .entry(router_a.device_id.clone())
             .or_default()
@@ -510,6 +614,8 @@ fn validate_topology(
                 peer_device_id: router_b.device_id.clone(),
                 peer_address: link.b.address,
                 peer_asn: router_b.autonomous_system,
+                local_role: link.a_role,
+                peer_origin_prefix: origin_b.prefix,
             });
         peer_ports
             .entry(router_b.device_id.clone())
@@ -521,6 +627,8 @@ fn validate_topology(
                 peer_device_id: router_a.device_id.clone(),
                 peer_address: link.a.address,
                 peer_asn: router_a.autonomous_system,
+                local_role: link.b_role,
+                peer_origin_prefix: origin_a.prefix,
             });
     }
 
@@ -542,9 +650,17 @@ fn validate_topology(
     }
 
     for router in &intent.routers {
-        if !peer_ports.contains_key(&router.device_id) {
+        let Some(peers) = peer_ports.get(&router.device_id) else {
             return Err(CompileError::TopologyInvalid(format!(
                 "router {} has no point-to-point links",
+                router.device_id
+            )));
+        };
+        let unique_peer_devices: BTreeSet<&str> =
+            peers.iter().map(|peer| peer.peer_device_id.as_str()).collect();
+        if unique_peer_devices.len() != peers.len() {
+            return Err(CompileError::TopologyInvalid(format!(
+                "router {} has duplicate BGP peers; the initial compiler supports one session per peer device",
                 router.device_id
             )));
         }
@@ -598,11 +714,7 @@ fn validate_topology(
     Ok(peer_ports)
 }
 
-fn render_frr(
-    router: &RouterIntent,
-    peers: &[PeerPort],
-    loopback_pools: &[LoopbackPool],
-) -> String {
+fn render_frr(router: &RouterIntent, peers: &[PeerPort]) -> String {
     let mut output = String::new();
     output.push_str("frr version 10.7.1\n");
     output.push_str("frr defaults traditional\n");
@@ -615,48 +727,52 @@ fn render_frr(
     output.push_str(&format!(" ip address {}/32\n", router.loopback));
     output.push_str("!\n");
 
-    for peer in peers {
+    let mut ordered_peers = peers.to_vec();
+    ordered_peers.sort_by(|left, right| {
+        (&left.interface, &left.peer_device_id, left.peer_address)
+            .cmp(&(&right.interface, &right.peer_device_id, right.peer_address))
+    });
+    for peer in &ordered_peers {
         output.push_str(&format!("interface {}\n", peer.interface));
-        output.push_str(&format!(
-            " ip address {}/{}\n",
-            peer.local_address, peer.prefix_len
-        ));
+        output.push_str(&format!(" ip address {}/{}\n", peer.local_address, peer.prefix_len));
         output.push_str(" no shutdown\n");
         output.push_str("!\n");
     }
 
-    let mut ordered_pools = loopback_pools.to_vec();
-    ordered_pools.sort_by_key(|pool| (u32::from(pool.network), pool.prefix_len));
-    for (index, pool) in ordered_pools.iter().enumerate() {
+    for (index, peer) in ordered_peers.iter().enumerate() {
         output.push_str(&format!(
-            "ip prefix-list LUMINOUS-FABRIC seq {} permit {}/{} ge 32 le 32\\n",
-            (index + 1) * 10,
-            pool.network,
-            pool.prefix_len
+            "ip prefix-list LUMINOUS-IN-{:03} seq 10 permit {}/32\n",
+            index, peer.peer_origin_prefix
+        ));
+        output.push_str(&format!(
+            "ip prefix-list LUMINOUS-OUT-{:03} seq 10 permit {}/32\n",
+            index, router.loopback
         ));
     }
-    output.push_str("!\\n");
+    output.push_str("!\n");
 
     output.push_str(&format!("router bgp {}\n", router.autonomous_system));
     output.push_str(&format!(" bgp router-id {}\n", router.router_id));
-    for peer in peers {
+    for peer in &ordered_peers {
+        output.push_str(&format!(" neighbor {} remote-as {}\n", peer.peer_address, peer.peer_asn));
         output.push_str(&format!(
-            " neighbor {} remote-as {}\n",
-            peer.peer_address, peer.peer_asn
+            " neighbor {} local-role {} strict-mode\n",
+            peer.peer_address, peer.local_role.as_frr()
         ));
     }
     output.push_str(" address-family ipv4 unicast\n");
     output.push_str(&format!("  network {}/32\n", router.loopback));
-    for peer in peers {
+    for (index, peer) in ordered_peers.iter().enumerate() {
         output.push_str(&format!("  neighbor {} activate\n", peer.peer_address));
         output.push_str(&format!(
-            "  neighbor {} prefix-list LUMINOUS-FABRIC in\n",
-            peer.peer_address
+            "  neighbor {} prefix-list LUMINOUS-IN-{:03} in\n",
+            peer.peer_address, index
         ));
         output.push_str(&format!(
-            "  neighbor {} prefix-list LUMINOUS-FABRIC out\n",
-            peer.peer_address
+            "  neighbor {} prefix-list LUMINOUS-OUT-{:03} out\n",
+            peer.peer_address, index
         ));
+        output.push_str(&format!("  neighbor {} maximum-prefix 1\n", peer.peer_address));
     }
     output.push_str(" exit-address-family\n");
     output.push_str("!\n");
@@ -771,7 +887,8 @@ pub fn compile(
     }
 
     validate_identifiers(intent, contract)?;
-    let peer_ports = validate_topology(intent)?;
+    let route_origins = validate_origin_authorizations(intent)?;
+    let peer_ports = validate_topology(intent, &route_origins)?;
     let assessments = context.capability_assessments.ok_or_else(|| {
         CompileError::CapabilityUnavailable("capability assessment set is absent".into())
     })?;
@@ -861,7 +978,7 @@ pub fn compile(
             hostname: router.hostname.clone(),
             target: targets[router.device_id.as_str()].clone(),
             nos: "frr".into(),
-            configuration: render_frr(router, peers, &intent.loopback_pools),
+            configuration: render_frr(router, peers),
         });
     }
 
@@ -904,30 +1021,36 @@ mod tests {
     }
 
     fn assessments(status: CapabilityStatus) -> Vec<network_capability::CapabilityAssessment> {
-        let requirement = CapabilityRequirement {
-            capability_id: "bgp".into(),
+        let requirements = [
+            "bgp",
+            "bgp-rfc8212-explicit-policy",
+            "bgp-rfc9234-role-otc",
+            "bgp-peer-specific-prefix-policy",
+        ]
+        .into_iter()
+        .map(|capability_id| CapabilityRequirement {
+            capability_id: capability_id.into(),
             minimum_evidence_level: EvidenceLevel::SoftwareLab,
-        };
+        })
+        .collect::<Vec<_>>();
         ["router-a", "router-b", "router-c"]
             .into_iter()
             .map(|device_id| {
                 let device_target = target(device_id);
-                let record = CapabilityRecord {
-                    target: device_target.clone(),
-                    capability_id: "bgp".into(),
-                    status,
-                    evidence_level: Some(EvidenceLevel::SoftwareLab),
-                    evidence_digest: Some("a".repeat(64)),
-                    source_reference: Some(format!("lab-fixture-{device_id}")),
-                    observed_at_unix: Some(100),
-                    expires_at_unix: Some(10_000),
-                };
-                assess(
-                    &device_target,
-                    std::slice::from_ref(&requirement),
-                    &[record],
-                    200,
-                )
+                let records = requirements
+                    .iter()
+                    .map(|requirement| CapabilityRecord {
+                        target: device_target.clone(),
+                        capability_id: requirement.capability_id.clone(),
+                        status,
+                        evidence_level: Some(EvidenceLevel::SoftwareLab),
+                        evidence_digest: Some("a".repeat(64)),
+                        source_reference: Some(format!("lab-fixture-{device_id}")),
+                        observed_at_unix: Some(100),
+                        expires_at_unix: Some(10_000),
+                    })
+                    .collect::<Vec<_>>();
+                assess(&device_target, &requirements, &records, 200)
             })
             .collect()
     }
@@ -957,7 +1080,12 @@ mod tests {
             },
             preconditions: Preconditions {
                 observed_state_digest: "d".repeat(64),
-                required_capabilities: vec!["bgp".into()],
+                required_capabilities: vec![
+                    "bgp".into(),
+                    "bgp-rfc8212-explicit-policy".into(),
+                    "bgp-rfc9234-role-otc".into(),
+                    "bgp-peer-specific-prefix-policy".into(),
+                ],
                 capability_assessment_digest: "e".repeat(64),
             },
             risk_bound: RiskBound {
@@ -1013,9 +1141,14 @@ mod tests {
             site_ids: vec!["site-a".into()],
             service_ids: vec!["routed-fabric".into()],
             loopback_pools: vec![LoopbackPool {
-                network: Ipv4Addr::new(192, 0, 0, 0),
-                prefix_len: 16,
+                network: Ipv4Addr::new(192, 0, 2, 0),
+                prefix_len: 24,
             }],
+            route_origins: vec![
+                RouteOriginAuthorization { device_id: "router-a".into(), prefix: Ipv4Addr::new(192, 0, 2, 1), prefix_len: 32, origin_asn: 65001 },
+                RouteOriginAuthorization { device_id: "router-b".into(), prefix: Ipv4Addr::new(192, 0, 2, 2), prefix_len: 32, origin_asn: 65002 },
+                RouteOriginAuthorization { device_id: "router-c".into(), prefix: Ipv4Addr::new(192, 0, 2, 3), prefix_len: 32, origin_asn: 65003 },
+            ],
             routers: vec![
                 RouterIntent {
                     device_id: "router-a".into(),
@@ -1056,6 +1189,8 @@ mod tests {
                         address: Ipv4Addr::new(10, 0, 12, 2),
                         prefix_len: 30,
                     },
+                    a_role: BgpRole::Peer,
+                    b_role: BgpRole::Peer,
                 },
                 LinkIntent {
                     a: LinkEndpoint {
@@ -1070,6 +1205,8 @@ mod tests {
                         address: Ipv4Addr::new(10, 0, 23, 2),
                         prefix_len: 30,
                     },
+                    a_role: BgpRole::Peer,
+                    b_role: BgpRole::Peer,
                 },
                 LinkIntent {
                     a: LinkEndpoint {
@@ -1084,6 +1221,8 @@ mod tests {
                         address: Ipv4Addr::new(10, 0, 31, 1),
                         prefix_len: 30,
                     },
+                    a_role: BgpRole::Peer,
+                    b_role: BgpRole::Peer,
                 },
             ],
         }
@@ -1107,12 +1246,12 @@ mod tests {
         assert!(compiled.devices[0]
             .configuration
             .contains("neighbor 10.0.31.2 remote-as 65003"));
-        assert!(compiled.devices[0]
-            .configuration
-            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-FABRIC in"));
-        assert!(compiled.devices[0]
-            .configuration
-            .contains("neighbor 10.0.12.2 prefix-list LUMINOUS-FABRIC out"));
+        assert!(compiled.devices[0].configuration.contains("neighbor 10.0.12.2 prefix-list LUMINOUS-IN-000 in"));
+        assert!(compiled.devices[0].configuration.contains("neighbor 10.0.12.2 prefix-list LUMINOUS-OUT-000 out"));
+        assert!(compiled.devices[0].configuration.contains("ip prefix-list LUMINOUS-IN-000 seq 10 permit 192.0.2.2/32"));
+        assert!(compiled.devices[0].configuration.contains("ip prefix-list LUMINOUS-OUT-000 seq 10 permit 192.0.2.1/32"));
+        assert!(compiled.devices[0].configuration.contains("neighbor 10.0.12.2 local-role peer strict-mode"));
+        assert!(compiled.devices[0].configuration.contains("neighbor 10.0.12.2 maximum-prefix 1"));
     }
 
     #[test]
@@ -1246,6 +1385,55 @@ mod tests {
                 &context(&grant, &assessments, &"e".repeat(64))
             ),
             Err(CompileError::TopologyInvalid(_))
+        ));
+    }
+
+    #[test]
+    fn peer_cannot_originate_another_routers_loopback_inside_the_pool() {
+        let mut invalid = intent();
+        invalid.route_origins[1].prefix = Ipv4Addr::new(192, 0, 2, 3);
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(&invalid, &contract(), &context(&grant, &assessments, &"e".repeat(64))),
+            Err(CompileError::IntentInvalid(reason)) if reason.contains("exactly bind its loopback /32")
+        ));
+    }
+
+    #[test]
+    fn wrong_origin_asn_is_rejected() {
+        let mut invalid = intent();
+        invalid.route_origins[1].origin_asn = 65003;
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(&invalid, &contract(), &context(&grant, &assessments, &"e".repeat(64))),
+            Err(CompileError::IntentInvalid(_))
+        ));
+    }
+
+    #[test]
+    fn missing_route_origin_authorization_is_rejected() {
+        let mut invalid = intent();
+        invalid.route_origins.pop();
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(&invalid, &contract(), &context(&grant, &assessments, &"e".repeat(64))),
+            Err(CompileError::IntentInvalid(reason)) if reason.contains("every router must have exactly one")
+        ));
+    }
+
+    #[test]
+    fn invalid_bgp_role_pair_is_rejected() {
+        let mut invalid = intent();
+        invalid.links[0].a_role = BgpRole::Provider;
+        invalid.links[0].b_role = BgpRole::Peer;
+        let grant = authority();
+        let assessments = assessments(CapabilityStatus::Verified);
+        assert!(matches!(
+            compile(&invalid, &contract(), &context(&grant, &assessments, &"e".repeat(64))),
+            Err(CompileError::TopologyInvalid(reason)) if reason.contains("complementary")
         ));
     }
 
