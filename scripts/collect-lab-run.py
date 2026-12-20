@@ -242,7 +242,7 @@ def main() -> int:
     artifact_paths: list[str] = []
     command_results: dict[str, dict[str, Any]] = {}
     started_at = utc_now()
-    deployed = False
+    deployment_attempted = False
     try:
         commands = [
             ("git_revision", ["git", "rev-parse", "HEAD"]),
@@ -256,6 +256,7 @@ def main() -> int:
             command_results[name] = result
             artifact_paths.append(f"raw/{name}.json")
 
+        deployment_attempted = True
         deploy = record_command(
             root, artifact_dir, "deploy",
             ["./scripts/lab-up.sh"], timeout_seconds=900
@@ -303,7 +304,7 @@ def main() -> int:
             command_results["frr_version"] = version_result
             artifact_paths.append("raw/frr_version.json")
     finally:
-        if deployed:
+        if deployment_attempted:
             cleanup = record_command(
                 root, artifact_dir, "cleanup",
                 ["./scripts/lab-down.sh"], timeout_seconds=300
