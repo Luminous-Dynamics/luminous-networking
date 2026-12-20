@@ -82,3 +82,8 @@ The next compiler/security iteration should use:
 RPKI applies only where the address resource and origin ASN have valid RPKI authorization. Private/internal address plans need authoritative address allocation and exact per-peer route authorization instead; a prefix pool is not a ROA or proof of origin.
 
 See ROUTE_ORIGIN_AND_LEAK_ASSURANCE.md for scope and acceptance tests.
+
+
+### RFC 9234 role applicability
+
+Do not apply BGP Roles to every adjacency. RFC 9234 roles represent normal provider/customer, peer and route-server relationships; they MUST NOT be configured for complex per-prefix relationships. The route policy compiler needs an explicit relationship type. Complex relationships require per-prefix policy and separate evidence. OTC procedures are specified for IPv4/IPv6 unicast by default; other AFI/SAFI must not inherit them silently.

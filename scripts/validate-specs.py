@@ -93,6 +93,14 @@ require(
     and "no-accept-of-unauthorized-prefix" in route_security["acceptance_invariants"],
     "route-origin profile contains negative security invariants",
 )
+require(
+    "complex-peer-uses-prefix-policy" in route_security["scenarios"],
+    "route-origin profile avoids BGP roles for complex peer relationships",
+)
+require(
+    "role-absent-compatibility-mode" in route_security["scenarios"],
+    "route-origin profile distinguishes strict role negotiation from compatibility behavior",
+)
 scale_profile = profiles["profile"]["intent_compile_scaling"]
 require(
     scale_profile["router_counts"] == [3, 10, 100, 1000],

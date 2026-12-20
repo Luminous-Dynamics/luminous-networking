@@ -144,3 +144,10 @@ The pool is only an allocation boundary; it does not prove route origin. A fair 
 The loopback-pool policy bounds the acceptable prefix space but cannot authenticate the origin of a /32 within that space. The next differentiator is a typed, testable route-authorization contract that combines explicit per-peer import/export policy, BGP relationship roles and OTC where supported, and RPKI origin validation where applicable. This is a planned assurance layer, not a current compiler capability.
 
 The competitive test should be adversarial: seed unauthorized prefixes inside the legitimate pool, wrong origin ASNs, missing import/export policy, role mismatches and route leaks. The primary measure is unexpected route acceptance, followed by installed-RIB/FIB state and independent reachability—not configuration appearance.
+
+
+## BGP role qualification caveat
+
+RFC 9234 roles apply to normal eBGP relationships, not complex per-prefix peer relationships. The compiler must represent the relationship explicitly; it must not infer one from topology or apply the same role to a complex session. For complex relationships, use explicit per-prefix import/export authorization and acknowledge that it lacks the in-band mutual relationship check described by RFC 9234.
+
+The route-leak test matrix distinguishes strict role negotiation (missing or mismatched role is rejected) from compatibility mode, and tests OTC ingress/egress behavior separately.

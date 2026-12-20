@@ -52,3 +52,15 @@ A route leak is not disproved by a successful BGP session or an advertised prefi
 ## Benchmark campaign
 
 See `profile.bgp_origin_and_leak_assurance` in `benchmarks/profiles.toml`. It includes missing import/export policy, valid/invalid/not-found ROA, wrong origin, unauthorized prefix, role mismatch and OTC leak scenarios. Acceptance is based on zero unexpected route accepts and explicit negative controls, not on a successful configuration render alone.
+
+
+## RFC 9234 implementation limits
+
+BGP Roles are not a universal replacement for policy:
+- The roles describe normal Provider/Customer, RS/RS-Client and Peer relationships.
+- RFC 9234 says roles MUST NOT be configured on a session with a complex peering relationship (for example, relationships that vary by prefix). Where such relationships cannot be split into normal sessions, use explicit per-prefix policy; there is no in-band mutual check for that operator-configured mapping.
+- In strict mode, a missing or mismatched role capability may reject session establishment. Compatibility behavior when the remote does not advertise the capability is different and must be tested separately.
+- OTC ingress and egress rules are distinct. In particular, a route received with OTC from a Customer or RS-Client is ineligible; an OTC-marked route must not be propagated to a Provider, Peer or Route Server.
+- RFC 9234's procedures apply to IPv4 and IPv6 unicast by default; do not silently extend them to other AFI/SAFI combinations.
+
+The qualification matrix must include strict role negotiation, compatibility behavior, a complex-peering negative control, customer/peer OTC leak cases and the exact negotiated peer roles observed on the tested implementation.
