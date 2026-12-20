@@ -1640,10 +1640,7 @@ mod tests {
         for (baseline_device, compiled_device) in
             baseline.devices.iter().zip(compiled.devices.iter())
         {
-            assert_eq!(
-                baseline_device.configuration,
-                compiled_device.configuration
-            );
+            assert_eq!(baseline_device.configuration, compiled_device.configuration);
             assert!(compiled_device
                 .configuration
                 .contains("LUMINOUS-PFX-IN-000"));
