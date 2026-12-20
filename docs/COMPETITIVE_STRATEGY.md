@@ -8,7 +8,7 @@ The industry already has strong offerings across several parts of this problem:
 |---|---|---|
 | Juniper Apstra | Multi-vendor intent-based data-centre networking, closed-loop assurance, continuous intent validation and rollback | Integrate comparable assurance concepts, then test whether our open contract/evidence envelope improves portability and independent reproducibility |
 | Cisco Crosswork NSO | Multi-vendor service orchestration, modeled configuration lifecycle, policy validation and transactional rollback | Reuse mature service/device model ideas; focus on portable authorization, proof/evidence receipts and autonomous local operation |
-| Batfish | Offline analysis of network configs, reachability, security and compliance; supports FRR and SONiC configurations | Use Batfish as a pre-deployment analysis adapter rather than reimplementing its configuration parser and network model |
+| Batfish | Offline analysis of network configs, reachability, security and compliance; supported-device index lists FRR and SONiC, but exact standalone FRR format handling needs qualification | Use Batfish as a pre-deployment analysis adapter rather than reimplementing its configuration parser and network model |
 | NetBox | Open-source inventory, IPAM/DCIM and source-of-truth APIs | Treat NetBox as a governed inventory/IPAM input, not as the deployment controller or runtime monitor |
 | SONiC / FRR | Open network OS and mature routing protocol implementations | Build above/around them and test exact ASIC/NOS/driver feature coverage |
 | OpenConfig / P4Runtime | Standardized device management and programmable data-plane control interfaces | Implement versioned adapters with target-specific conformance reports |
@@ -115,6 +115,16 @@ Zero false accepts in 10,000 independent representative cases would give an appr
 A benchmark claim must disclose test class, sample size, confidence interval, exclusions, target hardware and software versions. A vendor data-sheet number and an independent lab result are not interchangeable.
 
 
-## Batfish compatibility boundary
+## Batfish format-support discrepancy (pybatfish 0.36.0 documentation, checked 2026-12-20)
 
-Batfish's current documented device-format list includes Cumulus Linux and SONiC but does not list standalone FRRouting as a vendor format. Although Cumulus and SONiC snapshots can contain FRR routing configuration, this does not establish direct support for the repository's standalone FRR container configs. Our adapter rejects an unsupported format and treats parser warnings/model issues as INCONCLUSIVE; it never infers safety from a partial parse.
+Batfish's current documentation is inconsistent at the support-list versus input-format level:
+- The supported-device index explicitly lists Free-Range Routing (FRR).
+- The vendor-format guide's enumerated configuration formats omits standalone FRR. It does document `frr.conf` as one component of Cumulus snapshots and includes `frr.conf` among the supported SONiC snapshot files.
+
+This is not enough evidence to declare all standalone FRR configurations unsupported, nor enough to claim the exact FRR 10.7.1 Containerlab configuration is modeled correctly. The adapter therefore keeps standalone FRR **unqualified** until a parser experiment is run against a pinned Batfish service version. The experiment must retain snapshot initialization issues, parse status, modeled BGP session rows and raw answer artifacts. Only complete parsing and all expected model assertions may earn PASS.
+
+Sources:
+- Supported-device index: https://batfish.readthedocs.io/en/latest/supported_devices.html
+- Input-format guide: https://batfish.readthedocs.io/en/latest/formats.html
+
+A Batfish PASS remains limited to the static configuration/model questions actually executed. It is not runtime verification, physical hardware qualification or proof of ASIC/driver behavior.

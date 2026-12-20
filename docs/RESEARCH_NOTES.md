@@ -54,6 +54,16 @@
 RFC 7747 measures BGP data-plane convergence; it does not provide a complete control-plane convergence benchmark. Controller provisioning and topology-change metrics need a separately defined control-plane test. RFC 9232 is a telemetry architecture, not a single performance benchmark. Project-specific test procedures must record their own assumptions and acceptance thresholds.
 
 
-## Batfish support boundary (checked 2026-12-20)
+## Batfish format-support discrepancy (pybatfish 0.36.0 documentation, checked 2026-12-20)
 
-The official pybatfish 0.36.0 format documentation lists A10, Arista, AWS, Azure, Cisco, Check Point, Cumulus Linux, F5 BIG-IP, Fortinet, Juniper, Palo Alto and SONiC. It documents FRR config as one component of Cumulus/SONiC formats, not as a standalone FRRouting vendor. Treat native FRR snapshot support as unverified until parser and model tests establish it. The adapter must fail closed on unsupported formats and any parse/init warning.
+Batfish's current documentation is inconsistent at the support-list versus input-format level:
+- The supported-device index explicitly lists Free-Range Routing (FRR).
+- The vendor-format guide's enumerated configuration formats omits standalone FRR. It does document `frr.conf` as one component of Cumulus snapshots and includes `frr.conf` among the supported SONiC snapshot files.
+
+This is not enough evidence to declare all standalone FRR configurations unsupported, nor enough to claim the exact FRR 10.7.1 Containerlab configuration is modeled correctly. The adapter therefore keeps standalone FRR **unqualified** until a parser experiment is run against a pinned Batfish service version. The experiment must retain snapshot initialization issues, parse status, modeled BGP session rows and raw answer artifacts. Only complete parsing and all expected model assertions may earn PASS.
+
+Sources:
+- Supported-device index: https://batfish.readthedocs.io/en/latest/supported_devices.html
+- Input-format guide: https://batfish.readthedocs.io/en/latest/formats.html
+
+A Batfish PASS remains limited to the static configuration/model questions actually executed. It is not runtime verification, physical hardware qualification or proof of ASIC/driver behavior.
