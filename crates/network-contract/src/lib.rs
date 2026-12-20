@@ -390,7 +390,10 @@ pub fn transition_state(
         }
         (Staged, Canary) => {
             require_true(evidence.authority_current, "current authorized grant")?;
-            require_true(evidence.preconditions_current, "current observed preconditions")?;
+            require_true(
+                evidence.preconditions_current,
+                "current observed preconditions",
+            )?;
             require_true(evidence.rollback_ready, "pre-authorized rollback readiness")?;
             Ok(Canary)
         }
