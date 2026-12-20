@@ -200,9 +200,18 @@ for node in ("r1", "r2", "r3"):
     require(config.is_file(), f"{node} FRR startup config exists")
     config_text = config.read_text(encoding="utf-8")
     require(config_text.count("local-role peer strict-mode") == 2, f"{node} configures strict roles on each peer")
-    require(config_text.count("route-map LUMINOUS-IMPORT- permit 10") == 2, f"{node} has two per-peer import permit entries")
-    require(config_text.count("route-map LUMINOUS-IMPORT- deny 100") == 2, f"{node} has two per-peer import deny entries")
-    require(config_text.count("route-map LUMINOUS-IMPORT-") == 6, f"{node} has two import map neighbor bindings")
+    require(
+        len(re.findall(r"^route-map LUMINOUS-IMPORT-\\d{3} permit 10$", config_text, re.MULTILINE)) == 2,
+        f"{node} has two per-peer import permit entries",
+    )
+    require(
+        len(re.findall(r"^route-map LUMINOUS-IMPORT-\\d{3} deny 100$", config_text, re.MULTILINE)) == 2,
+        f"{node} has two per-peer import deny entries",
+    )
+    require(
+        len(re.findall(r"^ neighbor \\S+ route-map LUMINOUS-IMPORT-\\d{3} in$", config_text, re.MULTILINE)) == 2,
+        f"{node} attaches two per-peer import route maps",
+    )
     require(config_text.count("ip as-path access-list LUMINOUS-AS-IN-") == 2, f"{node} binds each peer to an origin ASN filter")
     require(config_text.count("ip prefix-list LUMINOUS-OUT-") == 2, f"{node} exports only its own loopback to each peer")
     require(config_text.count("soft-reconfiguration inbound") == 2, f"{node} retains inbound updates for forced maximum-prefix accounting")
