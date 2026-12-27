@@ -1,1 +1,1 @@
-pybatfish==0.36.0
+pybatfish==2026.9.17.3748
